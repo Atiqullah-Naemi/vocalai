@@ -1,5 +1,34 @@
-1. Updated folder structure
-   app/
+# Interview app plan
+
+## Slice 2: Voice interview flow
+
+Extend the existing Vapi call with a role-based interview. Keep the UI plain
+until the final slice.
+
+1. Require a role before enabling **Start**. Use a labeled native dropdown
+   with four options: Frontend Developer, Backend Developer, Full Stack
+   Developer, and Product Manager. Keep the list in code.
+2. Ask five questions tailored to the selected role, one at a time. Wait for
+   the candidate's answer before moving on.
+3. If an answer lacks detail, ask one targeted follow-up. Allow at most one
+   follow-up per interview. It does not count toward the five questions.
+4. After the fifth answer and any applicable follow-up, thank the candidate
+   and end the call automatically. Allow **Stop** at any time.
+5. Keep the role, call status, question number, follow-up flag, and finalized
+   transcript messages in React state. Show the transcript after the call ends.
+   Clear it when a new interview starts or the page reloads.
+
+Use basic HTML controls, a text status such as “Question 2 of 5”, and a plain
+transcript labeled “Interviewer” and “You”. Keep labels, focus indicators,
+and errors readable. Defer custom layouts, animations, audio visualizations,
+and landing page work. No database, experience selector, or scoring in slice 2.
+
+## 1. Target folder structure
+
+The structure, data model, and routes below describe the full MVP.
+
+```text
+app/
    ├── api/
    │ ├── [[...slugs]]/
    │ │ └── route.ts # Next.js catch-all handler
@@ -37,8 +66,13 @@ prisma/
 └── seed.ts
 
 prisma.config.ts
+```
+
 The catch-all handler delegates requests to the main Elysia application, which registers each route module.
-The public API remains clean: /api/roles, not /api/elysia/roles. 2. Updated data model
+The public role endpoint is `/api/roles`.
+
+## 2. Target data model
+
 Remove the User table and userId foreign key entirely.
 Model Purpose
 JobRole Available job roles
@@ -53,7 +87,10 @@ JobRole
 ├── InterviewQuestion[]
 ├── TranscriptMessage[]
 └── Feedback
-For anonymous access, I recommend storing a random session identifier in an HTTP-only cookie and its hash on the interview record. This keeps transcripts and feedback private without requiring accounts or login. 3. Updated routes
+For anonymous access, I recommend storing a random session identifier in an HTTP-only cookie and its hash on the interview record. This keeps transcripts and feedback private without requiring accounts or login.
+
+## 3. Target routes
+
 Pages
 Route Purpose
 / Landing page
@@ -72,15 +109,22 @@ DELETE /api/interviews/:id interviews.ts
 GET /api/interviews/:id/feedback feedback.ts
 POST /api/interviews/:id/feedback/retry feedback.ts
 POST /api/webhooks/vapi webhooks.ts
-Vapi webhook verification and API rate limiting will still be necessary. 4. Updated build order
-Slice Deliverable Risk
-1 Working Vapi voice interview 🔴 High
-2 Neon, Prisma 8, Elysia and transcript persistence 🔴 High
-3 AI evaluation and scored feedback 🔴 High
-4 Job roles and question selection 🟠 Medium
-5 Anonymous session privacy and usage limits 🟠 Medium
-6 Error handling and interview recovery 🟠 Medium
-7 Landing page and UI polish 🟢 Low 5. Confirmed architectural decisions
+Vapi webhook verification and API rate limiting will still be necessary.
+
+## 4. Build order
+
+| Slice | Deliverable | Risk |
+| --- | --- | --- |
+| 1 | Working Vapi voice call | High |
+| 2 | Role selection, five-question interview, optional follow-up, and in-memory transcript | Medium |
+| 3 | Neon, Prisma 8, Elysia endpoints, and transcript persistence | High |
+| 4 | AI evaluation and scored feedback | High |
+| 5 | Database-backed roles, experience levels, and question selection | Medium |
+| 6 | Anonymous session privacy and usage limits | Medium |
+| 7 | Error handling and interview recovery | Medium |
+| 8 | Landing page and UI polish | Low |
+
+## 5. Confirmed architectural decisions
 
 - Next.js App Router
 - TypeScript
