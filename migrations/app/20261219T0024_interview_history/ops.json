@@ -1,0 +1,914 @@
+[
+  {
+    "id": "schema.public",
+    "label": "Create schema \"public\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Create schema \"public\"",
+        "sql": "CREATE SCHEMA IF NOT EXISTS \"public\"",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "table.Feedback",
+    "label": "Create table \"Feedback\"",
+    "summary": "Creates table \"Feedback\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "Feedback"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"Feedback\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Feedback\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"Feedback\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"Feedback\"",
+        "sql": "CREATE TABLE \"public\".\"Feedback\" (\n  \"createdAt\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  \"improvements\" jsonb NOT NULL,\n  \"interviewId\" uuid NOT NULL,\n  \"overallScore\" int4 NOT NULL,\n  \"questions\" jsonb NOT NULL,\n  PRIMARY KEY (\"interviewId\"),\n  CONSTRAINT \"valid_overall_score_e14a4eeb\" CHECK (\"overallScore\" BETWEEN 0 AND 100)\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"Feedback\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"Feedback\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"Feedback\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.Interview",
+    "label": "Create table \"Interview\"",
+    "summary": "Creates table \"Interview\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "Interview"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"Interview\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Interview\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"Interview\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"Interview\"",
+        "sql": "CREATE TABLE \"public\".\"Interview\" (\n  \"completedAt\" timestamptz(6),\n  \"id\" uuid DEFAULT (gen_random_uuid()) NOT NULL,\n  \"roleId\" uuid NOT NULL,\n  \"sessionHash\" text NOT NULL,\n  \"startedAt\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  \"truncated\" bool DEFAULT false NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"Interview\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"Interview\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"Interview\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.InterviewQuestion",
+    "label": "Create table \"InterviewQuestion\"",
+    "summary": "Creates table \"InterviewQuestion\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "InterviewQuestion"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"InterviewQuestion\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"InterviewQuestion\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"InterviewQuestion\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"InterviewQuestion\"",
+        "sql": "CREATE TABLE \"public\".\"InterviewQuestion\" (\n  \"interviewId\" uuid NOT NULL,\n  \"position\" int4 NOT NULL,\n  \"questionId\" uuid NOT NULL,\n  PRIMARY KEY (\"interviewId\", \"position\"),\n  CONSTRAINT \"positive_question_position_4dfe36f4\" CHECK (position > 0)\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"InterviewQuestion\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"InterviewQuestion\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"InterviewQuestion\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.JobRole",
+    "label": "Create table \"JobRole\"",
+    "summary": "Creates table \"JobRole\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "JobRole"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"JobRole\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"JobRole\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"JobRole\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"JobRole\"",
+        "sql": "CREATE TABLE \"public\".\"JobRole\" (\n  \"id\" uuid DEFAULT (gen_random_uuid()) NOT NULL,\n  \"name\" text NOT NULL,\n  \"slug\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"JobRole\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"JobRole\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"JobRole\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.Question",
+    "label": "Create table \"Question\"",
+    "summary": "Creates table \"Question\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "Question"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"Question\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Question\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"Question\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"Question\"",
+        "sql": "CREATE TABLE \"public\".\"Question\" (\n  \"id\" uuid DEFAULT (gen_random_uuid()) NOT NULL,\n  \"roleId\" uuid NOT NULL,\n  \"text\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"Question\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"Question\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"Question\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.TranscriptMessage",
+    "label": "Create table \"TranscriptMessage\"",
+    "summary": "Creates table \"TranscriptMessage\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "TranscriptMessage"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"TranscriptMessage\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"TranscriptMessage\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"TranscriptMessage\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"TranscriptMessage\"",
+        "sql": "CREATE TABLE \"public\".\"TranscriptMessage\" (\n  \"id\" uuid DEFAULT (gen_random_uuid()) NOT NULL,\n  \"interviewId\" uuid NOT NULL,\n  \"position\" int4 NOT NULL,\n  \"questionPosition\" int4 NOT NULL,\n  \"speaker\" text NOT NULL,\n  \"text\" text NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"positive_message_position_4dfe36f4\" CHECK (position > 0),\n  CONSTRAINT \"valid_speaker_ada5bf55\" CHECK (speaker IN ('assistant', 'user'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"TranscriptMessage\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"TranscriptMessage\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"TranscriptMessage\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.InterviewQuestion.InterviewQuestion_interviewId_questionId_key",
+    "label": "Add unique constraint on \"InterviewQuestion\" (interviewId, questionId)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "InterviewQuestion_interviewId_questionId_key",
+        "table": "InterviewQuestion"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"InterviewQuestion_interviewId_questionId_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "InterviewQuestion_interviewId_questionId_key",
+          "public",
+          "\"public\".\"InterviewQuestion\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"InterviewQuestion_interviewId_questionId_key\" on \"InterviewQuestion\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"InterviewQuestion_interviewId_questionId_key\"",
+        "sql": "ALTER TABLE \"public\".\"InterviewQuestion\" ADD CONSTRAINT \"InterviewQuestion_interviewId_questionId_key\" UNIQUE (\"interviewId\", \"questionId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"InterviewQuestion_interviewId_questionId_key\" exists on (interviewId, questionId)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "InterviewQuestion_interviewId_questionId_key",
+          "public",
+          "\"public\".\"InterviewQuestion\"",
+          "u",
+          "[\"interviewId\",\"questionId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.JobRole.JobRole_name_key",
+    "label": "Add unique constraint on \"JobRole\" (name)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "JobRole_name_key",
+        "table": "JobRole"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"JobRole_name_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "JobRole_name_key",
+          "public",
+          "\"public\".\"JobRole\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"JobRole_name_key\" on \"JobRole\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"JobRole_name_key\"",
+        "sql": "ALTER TABLE \"public\".\"JobRole\" ADD CONSTRAINT \"JobRole_name_key\" UNIQUE (\"name\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"JobRole_name_key\" exists on (name)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "JobRole_name_key",
+          "public",
+          "\"public\".\"JobRole\"",
+          "u",
+          "[\"name\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.JobRole.JobRole_slug_key",
+    "label": "Add unique constraint on \"JobRole\" (slug)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "JobRole_slug_key",
+        "table": "JobRole"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"JobRole_slug_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "JobRole_slug_key",
+          "public",
+          "\"public\".\"JobRole\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"JobRole_slug_key\" on \"JobRole\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"JobRole_slug_key\"",
+        "sql": "ALTER TABLE \"public\".\"JobRole\" ADD CONSTRAINT \"JobRole_slug_key\" UNIQUE (\"slug\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"JobRole_slug_key\" exists on (slug)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "JobRole_slug_key",
+          "public",
+          "\"public\".\"JobRole\"",
+          "u",
+          "[\"slug\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.Question.Question_roleId_text_key",
+    "label": "Add unique constraint on \"Question\" (roleId, text)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "Question_roleId_text_key",
+        "table": "Question"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Question_roleId_text_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Question_roleId_text_key",
+          "public",
+          "\"public\".\"Question\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Question_roleId_text_key\" on \"Question\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"Question_roleId_text_key\"",
+        "sql": "ALTER TABLE \"public\".\"Question\" ADD CONSTRAINT \"Question_roleId_text_key\" UNIQUE (\"roleId\", \"text\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"Question_roleId_text_key\" exists on (roleId, text)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "Question_roleId_text_key",
+          "public",
+          "\"public\".\"Question\"",
+          "u",
+          "[\"roleId\",\"text\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.TranscriptMessage.TranscriptMessage_interviewId_position_key",
+    "label": "Add unique constraint on \"TranscriptMessage\" (interviewId, position)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "TranscriptMessage_interviewId_position_key",
+        "table": "TranscriptMessage"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"TranscriptMessage_interviewId_position_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "TranscriptMessage_interviewId_position_key",
+          "public",
+          "\"public\".\"TranscriptMessage\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"TranscriptMessage_interviewId_position_key\" on \"TranscriptMessage\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"TranscriptMessage_interviewId_position_key\"",
+        "sql": "ALTER TABLE \"public\".\"TranscriptMessage\" ADD CONSTRAINT \"TranscriptMessage_interviewId_position_key\" UNIQUE (\"interviewId\", \"position\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"TranscriptMessage_interviewId_position_key\" exists on (interviewId, position)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "TranscriptMessage_interviewId_position_key",
+          "public",
+          "\"public\".\"TranscriptMessage\"",
+          "u",
+          "[\"interviewId\",\"position\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Interview.Interview_session_history_idx_4d9dbe33",
+    "label": "Create index \"Interview_session_history_idx_4d9dbe33\" on \"Interview\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Interview_session_history_idx_4d9dbe33",
+        "table": "Interview"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Interview_session_history_idx_4d9dbe33\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Interview_session_history_idx_4d9dbe33\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Interview_session_history_idx_4d9dbe33\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Interview_session_history_idx_4d9dbe33\"",
+        "sql": "CREATE INDEX \"Interview_session_history_idx_4d9dbe33\" ON \"public\".\"Interview\" (\"sessionHash\", \"completedAt\" DESC)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Interview_session_history_idx_4d9dbe33\" exists on \"Interview\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Interview_session_history_idx_4d9dbe33\"",
+          "i",
+          "I",
+          "\"public\".\"Interview\"",
+          "btree",
+          "[\"sessionHash\",\"completedAt\"]",
+          "[0,3]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Feedback.Feedback_interviewId_fkey",
+    "label": "Add foreign key \"Feedback_interviewId_fkey\" on \"Feedback\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Feedback_interviewId_fkey",
+        "table": "Feedback"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Feedback_interviewId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Feedback_interviewId_fkey",
+          "public",
+          "\"public\".\"Feedback\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Feedback_interviewId_fkey\" on \"Feedback\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Feedback_interviewId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Feedback\"\nADD CONSTRAINT \"Feedback_interviewId_fkey\"\nFOREIGN KEY (\"interviewId\")\nREFERENCES \"public\".\"Interview\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Feedback_interviewId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Feedback_interviewId_fkey",
+          "public",
+          "\"public\".\"Feedback\"",
+          "f",
+          "[\"interviewId\"]",
+          "\"public\".\"Interview\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Interview.Interview_roleId_fkey",
+    "label": "Add foreign key \"Interview_roleId_fkey\" on \"Interview\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Interview_roleId_fkey",
+        "table": "Interview"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Interview_roleId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Interview_roleId_fkey",
+          "public",
+          "\"public\".\"Interview\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Interview_roleId_fkey\" on \"Interview\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Interview_roleId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Interview\"\nADD CONSTRAINT \"Interview_roleId_fkey\"\nFOREIGN KEY (\"roleId\")\nREFERENCES \"public\".\"JobRole\" (\"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Interview_roleId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Interview_roleId_fkey",
+          "public",
+          "\"public\".\"Interview\"",
+          "f",
+          "[\"roleId\"]",
+          "\"public\".\"JobRole\"",
+          "[\"id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.InterviewQuestion.InterviewQuestion_interviewId_fkey",
+    "label": "Add foreign key \"InterviewQuestion_interviewId_fkey\" on \"InterviewQuestion\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "InterviewQuestion_interviewId_fkey",
+        "table": "InterviewQuestion"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"InterviewQuestion_interviewId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "InterviewQuestion_interviewId_fkey",
+          "public",
+          "\"public\".\"InterviewQuestion\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"InterviewQuestion_interviewId_fkey\" on \"InterviewQuestion\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"InterviewQuestion_interviewId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"InterviewQuestion\"\nADD CONSTRAINT \"InterviewQuestion_interviewId_fkey\"\nFOREIGN KEY (\"interviewId\")\nREFERENCES \"public\".\"Interview\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"InterviewQuestion_interviewId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "InterviewQuestion_interviewId_fkey",
+          "public",
+          "\"public\".\"InterviewQuestion\"",
+          "f",
+          "[\"interviewId\"]",
+          "\"public\".\"Interview\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.InterviewQuestion.InterviewQuestion_questionId_fkey",
+    "label": "Add foreign key \"InterviewQuestion_questionId_fkey\" on \"InterviewQuestion\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "InterviewQuestion_questionId_fkey",
+        "table": "InterviewQuestion"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"InterviewQuestion_questionId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "InterviewQuestion_questionId_fkey",
+          "public",
+          "\"public\".\"InterviewQuestion\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"InterviewQuestion_questionId_fkey\" on \"InterviewQuestion\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"InterviewQuestion_questionId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"InterviewQuestion\"\nADD CONSTRAINT \"InterviewQuestion_questionId_fkey\"\nFOREIGN KEY (\"questionId\")\nREFERENCES \"public\".\"Question\" (\"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"InterviewQuestion_questionId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "InterviewQuestion_questionId_fkey",
+          "public",
+          "\"public\".\"InterviewQuestion\"",
+          "f",
+          "[\"questionId\"]",
+          "\"public\".\"Question\"",
+          "[\"id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Question.Question_roleId_fkey",
+    "label": "Add foreign key \"Question_roleId_fkey\" on \"Question\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Question_roleId_fkey",
+        "table": "Question"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Question_roleId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Question_roleId_fkey",
+          "public",
+          "\"public\".\"Question\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Question_roleId_fkey\" on \"Question\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Question_roleId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Question\"\nADD CONSTRAINT \"Question_roleId_fkey\"\nFOREIGN KEY (\"roleId\")\nREFERENCES \"public\".\"JobRole\" (\"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Question_roleId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Question_roleId_fkey",
+          "public",
+          "\"public\".\"Question\"",
+          "f",
+          "[\"roleId\"]",
+          "\"public\".\"JobRole\"",
+          "[\"id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.TranscriptMessage.TranscriptMessage_interviewId_questionPosition_fkey",
+    "label": "Add foreign key \"TranscriptMessage_interviewId_questionPosition_fkey\" on \"TranscriptMessage\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "TranscriptMessage_interviewId_questionPosition_fkey",
+        "table": "TranscriptMessage"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"TranscriptMessage_interviewId_questionPosition_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "TranscriptMessage_interviewId_questionPosition_fkey",
+          "public",
+          "\"public\".\"TranscriptMessage\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"TranscriptMessage_interviewId_questionPosition_fkey\" on \"TranscriptMessage\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"TranscriptMessage_interviewId_questionPosition_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"TranscriptMessage\"\nADD CONSTRAINT \"TranscriptMessage_interviewId_questionPosition_fkey\"\nFOREIGN KEY (\"interviewId\", \"questionPosition\")\nREFERENCES \"public\".\"InterviewQuestion\" (\"interviewId\", \"position\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"TranscriptMessage_interviewId_questionPosition_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "TranscriptMessage_interviewId_questionPosition_fkey",
+          "public",
+          "\"public\".\"TranscriptMessage\"",
+          "f",
+          "[\"interviewId\",\"questionPosition\"]",
+          "\"public\".\"InterviewQuestion\"",
+          "[\"interviewId\",\"position\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]

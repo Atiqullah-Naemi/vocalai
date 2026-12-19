@@ -1,7 +1,5 @@
 import { getSchemaValidator, t } from "elysia"
 
-import type { Role } from "./interview"
-
 const score = t.Number({ minimum: 0, maximum: 100, multipleOf: 1 })
 const comment = t.String({ pattern: "\\S", maxLength: 600 })
 const feedbackSchema = t.Object(
@@ -16,6 +14,17 @@ const feedbackSchema = t.Object(
   { additionalProperties: false }
 )
 const feedbackValidator = getSchemaValidator(feedbackSchema)
+export function parseFeedback(value: unknown, questions: string[]) {
+  const feedback = feedbackValidator.parse(value)
+  return {
+    ...feedback,
+    questions: feedback.questions.map((result, index) => ({
+      ...result,
+      question: questions[index],
+    })),
+  }
+}
+
 const completionValidator = getSchemaValidator(
   t.Object(
     {
@@ -38,7 +47,7 @@ const completionValidator = getSchemaValidator(
 )
 
 export async function evaluateInterview(
-  role: Role,
+  role: { name: string; questions: string[] },
   transcript: string[],
   apiKey: string
 ) {
@@ -87,14 +96,7 @@ Suggest exactly three distinct, actionable improvements grounded in the answers.
 
   const completion = completionValidator.parse(await response.json())
   const content: unknown = JSON.parse(completion.choices[0].message.content)
-  const feedback = feedbackValidator.parse(content)
-  return {
-    ...feedback,
-    questions: feedback.questions.map((result, index) => ({
-      ...result,
-      question: role.questions[index],
-    })),
-  }
+  return parseFeedback(content, role.questions)
 }
 
 export type Feedback = Awaited<ReturnType<typeof evaluateInterview>>

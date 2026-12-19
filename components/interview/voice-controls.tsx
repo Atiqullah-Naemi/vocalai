@@ -4,12 +4,11 @@ import Vapi from "@vapi-ai/web"
 import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import { useReport } from "@/components/interview/report"
 import { apiClient } from "@/lib/api-client"
 import {
   createInterview,
   roles,
-  type FeedbackInput,
+  type CompletedInterview,
   type TranscriptEntry,
   type Turn,
 } from "@/lib/interview"
@@ -22,11 +21,10 @@ type Session = {
 
 export function VoiceControls() {
   const router = useRouter()
-  const { setReport } = useReport()
   const current = useRef<Session | null>(null)
   const feedbackRequest = useRef<AbortController | null>(null)
   const [generating, setGenerating] = useState(false)
-  const [retry, setRetry] = useState<FeedbackInput>()
+  const [retry, setRetry] = useState<CompletedInterview>()
   const [roleName, setRoleName] = useState("")
   const role = roles.find((option) => option.name === roleName)
   const [turn, setTurn] = useState<Turn>()
@@ -71,39 +69,40 @@ export function VoiceControls() {
     }
   }, [stop])
 
-  async function generateFeedback(input: FeedbackInput) {
+  async function finishInterview(input: CompletedInterview) {
     if (feedbackRequest.current) return
     const controller = new AbortController()
     feedbackRequest.current = controller
     setGenerating(true)
     setRetry(undefined)
-    setMessage("Generating feedback…")
+    setMessage("Saving interview…")
+    const options = { fetch: { signal: controller.signal } }
+    let saved = false
     try {
-      const { data, error } = await apiClient.feedback.post(
-        { role: input.role, transcript: input.transcript },
-        { fetch: { signal: controller.signal } }
-      )
+      const { data, error } = await apiClient.interviews.post(input, options)
       if (controller.signal.aborted) return
-      if (error) {
-        if (error.status === 503) {
-          setMessage("Feedback is not configured on the server.")
-          setRetry(input)
-          return
-        }
-        throw new Error("Feedback request failed")
-      }
-      const id = crypto.randomUUID()
-      setReport({
-        id,
-        role: input.role,
-        truncated: input.truncated,
-        feedback: data,
-      })
-      setMessage("Interview complete.")
-      router.push(`/interview/${id}/report`)
+      if (error) throw new Error("Save failed")
+      saved = true
+      setMessage("Interview saved. Generating feedback…")
+      const result = await apiClient
+        .interviews({ id: data.id })
+        .feedback.retry.post(undefined, options)
+      if (controller.signal.aborted) return
+      setMessage(
+        result.error
+          ? "Feedback unavailable. Retry from your report."
+          : "Interview complete."
+      )
+      router.push(`/interview/${data.id}/report`)
     } catch {
       if (controller.signal.aborted) return
-      setMessage("Could not generate feedback. Try again.")
+      if (saved) {
+        router.push(`/interview/${input.id}/report`)
+        return
+      }
+      setMessage(
+        "Could not save your interview. Check your connection and allow cookies, then retry."
+      )
       setRetry(input)
     } finally {
       feedbackRequest.current = null
@@ -114,10 +113,10 @@ export function VoiceControls() {
   async function start() {
     if (current.current || feedbackRequest.current || !role) return
     const interview = createInterview(role)
+    let startedAt = Date.now()
     const session: Session = { controller: new AbortController() }
     const { signal } = session.controller
     current.current = session
-    setReport(undefined)
     setRetry(undefined)
     setActive(true)
     setTurn(undefined)
@@ -142,6 +141,7 @@ export function VoiceControls() {
       const client = new Vapi(token)
       session.client = client
       client.on("call-start", () => {
+        startedAt = Date.now()
         if (!signal.aborted) setTurn(interview.turn)
       })
       client.on("message", (payload: unknown) => {
@@ -171,7 +171,13 @@ export function VoiceControls() {
             ? "Interview complete."
             : "The call ended before the interview was complete."
         )
-        if (stopped && input) await generateFeedback(input)
+        if (stopped && input) {
+          await finishInterview({
+            id: crypto.randomUUID(),
+            startedAt,
+            ...input,
+          })
+        }
       })
       client.on("error", (error: unknown) => {
         // The SDK keeps sending microphone audio if noise cancellation fails.
@@ -212,7 +218,9 @@ export function VoiceControls() {
   return (
     <>
       <p className="mb-3">
-        After all five questions, your transcript goes to OpenAI for feedback.
+        After all five questions, we save your transcript and send it to OpenAI
+        for feedback. You can reopen the report from Interview history in this
+        browser.
       </p>
       <label>
         Role{" "}
@@ -253,9 +261,9 @@ export function VoiceControls() {
         <button
           className="mb-3 border px-3 py-1"
           type="button"
-          onClick={() => void generateFeedback(retry)}
+          onClick={() => void finishInterview(retry)}
         >
-          Retry feedback
+          Retry saving
         </button>
       )}
       {transcript.length > 0 && (

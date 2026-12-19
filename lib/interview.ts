@@ -48,9 +48,11 @@ export type Role = (typeof roles)[number]
 export type TranscriptEntry = { role: "assistant" | "user"; text: string }
 export const transcriptLimit = 20_000
 
-export type FeedbackInput = {
+export type CompletedInterview = {
+  id: string
+  startedAt: number
   role: string
-  transcript: string[]
+  messages: TranscriptEntry[][]
   truncated: boolean
 }
 
@@ -64,6 +66,10 @@ export type Turn = {
 function transcriptLine(entry: TranscriptEntry) {
   const speaker = entry.role === "user" ? "Candidate" : "Interviewer"
   return `${speaker}: ${entry.text}\n`
+}
+
+export function formatTranscript(groups: TranscriptEntry[][]) {
+  return groups.map((entries) => entries.map(transcriptLine).join(""))
 }
 
 export function createInterview(role: Role) {
@@ -99,13 +105,11 @@ export function createInterview(role: Role) {
     get turn() {
       return turn
     },
-    get feedbackInput(): FeedbackInput | undefined {
+    get feedbackInput() {
       if (turn.kind !== "closing") return
       return {
         role: role.name,
-        transcript: transcript.map((entries) =>
-          entries.map(transcriptLine).join("")
-        ),
+        messages: transcript,
         truncated,
       }
     },

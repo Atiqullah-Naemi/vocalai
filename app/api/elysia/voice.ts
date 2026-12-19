@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto"
 import { Elysia } from "elysia"
+import { ensureSession } from "@/lib/session"
 
 function encode(value: object) {
   return Buffer.from(JSON.stringify(value)).toString("base64url")
@@ -7,7 +8,7 @@ function encode(value: object) {
 
 export const voice = new Elysia().post(
   "/voice/token",
-  ({ request, set, status }) => {
+  async ({ request, set, status }) => {
     set.headers["Cache-Control"] = "no-store"
 
     const origin = request.headers.get("origin")
@@ -42,6 +43,7 @@ export const voice = new Elysia().post(
       .update(unsigned)
       .digest("base64url")
 
+    await ensureSession()
     return { token: `${unsigned}.${signature}`, assistantId }
   }
 )

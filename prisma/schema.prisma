@@ -1,0 +1,82 @@
+// use prisma-8
+capabilities {
+  +postgres18
+  +postgresDriver
+}
+
+model JobRole {
+  id         Uuid        @id @default(sql`gen_random_uuid()`)
+  name       String      @unique
+  slug       String      @unique
+  questions  Question[]
+  interviews Interview[]
+
+  @@map("JobRole")
+}
+
+model Question {
+  id         Uuid                @id @default(sql`gen_random_uuid()`)
+  roleId     Uuid
+  text       String
+  role       JobRole             @relation(fields: [roleId], references: [id], onDelete: NoAction, onUpdate: NoAction, index: false)
+  selections InterviewQuestion[]
+
+  @@unique([roleId, text])
+  @@map("Question")
+}
+
+model Interview {
+  id          Uuid                    @id @default(sql`gen_random_uuid()`)
+  roleId      Uuid
+  sessionHash String
+  startedAt   DateTime(precision: 6)  @default(now())
+  completedAt DateTime(precision: 6)?
+  truncated   Boolean                 @default(false)
+  role        JobRole                 @relation(fields: [roleId], references: [id], onDelete: NoAction, onUpdate: NoAction, index: false)
+  questions   InterviewQuestion[]
+  feedback    Feedback?
+
+  @@index([sessionHash, sort(completedAt, Desc)], name: "Interview_session_history_idx")
+  @@map("Interview")
+}
+
+model InterviewQuestion {
+  interviewId Uuid
+  questionId  Uuid
+  position    Int
+  interview   Interview           @relation(fields: [interviewId], references: [id], onDelete: Cascade, onUpdate: NoAction, index: false)
+  question    Question            @relation(fields: [questionId], references: [id], onDelete: NoAction, onUpdate: NoAction, index: false)
+  messages    TranscriptMessage[]
+
+  @@id([interviewId, position])
+  @@unique([interviewId, questionId])
+  @@check(expression: sql`position > 0`, name: "positive_question_position")
+  @@map("InterviewQuestion")
+}
+
+model TranscriptMessage {
+  id                Uuid              @id @default(sql`gen_random_uuid()`)
+  interviewId       Uuid
+  questionPosition  Int
+  position          Int
+  speaker           String
+  text              String
+  interviewQuestion InterviewQuestion @relation(fields: [interviewId, questionPosition], references: [interviewId, position], onDelete: Cascade, onUpdate: NoAction, index: false)
+
+  @@unique([interviewId, position])
+  @@check(expression: sql`position > 0`, name: "positive_message_position")
+  @@check(expression: sql`speaker IN ('assistant', 'user')`, name: "valid_speaker")
+  @@map("TranscriptMessage")
+}
+
+model Feedback {
+  interviewId  Uuid                   @id
+  overallScore Int
+  questions    Json(storage: jsonb)
+  improvements Json(storage: jsonb)
+  createdAt    DateTime(precision: 6) @default(now())
+  interview    Interview              @relation(fields: [interviewId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@check(expression: sql`"overallScore" BETWEEN 0 AND 100`, name: "valid_overall_score")
+  @@map("Feedback")
+}

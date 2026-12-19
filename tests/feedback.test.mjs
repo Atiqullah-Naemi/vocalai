@@ -2,7 +2,12 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { evaluateInterview } from "../lib/evaluation.ts"
-import { createInterview, roles, transcriptLimit } from "../lib/interview.ts"
+import {
+  createInterview,
+  formatTranscript,
+  roles,
+  transcriptLimit,
+} from "../lib/interview.ts"
 
 const role = roles[0]
 
@@ -22,12 +27,14 @@ test("only completed interviews submit, grouping fragments and follow-ups", () =
   const input = interview.feedbackInput
   assert.equal(input.role, role.name)
   assert.equal(input.truncated, false)
-  assert.equal(input.transcript.length, 5)
+  const transcript = formatTranscript(input.messages)
+  assert.equal(transcript.length, 5)
+  assert.deepEqual(input.messages.flat(), interview.transcript)
   assert.equal(
-    input.transcript[0],
+    transcript[0],
     "Candidate: In the component.\nInterviewer: Why?\nCandidate: It was local.\nCandidate: Only one view needed it.\n"
   )
-  assert.equal(input.transcript[4], "Candidate: Answer 5\n")
+  assert.equal(transcript[4], "Candidate: Answer 5\n")
 })
 
 test("the transcript cap preserves evidence from every question", () => {
@@ -39,7 +46,8 @@ test("the transcript cap preserves evidence from every question", () => {
     })
     interview.review(question, "")
   }
-  const { transcript, truncated } = interview.feedbackInput
+  const { messages, truncated } = interview.feedbackInput
+  const transcript = formatTranscript(messages)
   assert.equal(truncated, true)
   assert.equal(transcript.join("").length, transcriptLimit)
   assert.ok(
