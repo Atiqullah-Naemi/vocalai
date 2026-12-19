@@ -3,6 +3,11 @@
 import * as React from "react"
 import { ThemeProvider as NextThemesProvider, useTheme } from "next-themes"
 
+// Only the server HTML needs the executable bootstrap. On client mounts,
+// next-themes applies the theme through its effects.
+const themeScriptProps =
+  typeof window === "undefined" ? undefined : { type: "text/plain" }
+
 function ThemeProvider({
   children,
   ...props
@@ -13,6 +18,7 @@ function ThemeProvider({
       defaultTheme="system"
       enableSystem
       disableTransitionOnChange
+      scriptProps={themeScriptProps}
       {...props}
     >
       <ThemeHotkey />

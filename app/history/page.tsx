@@ -5,7 +5,7 @@ import { InterviewShell } from "@/components/interview/interview-shell"
 import { InterviewTime } from "@/components/interview/interview-time"
 import { RoleIcon } from "@/components/interview/role-picker"
 import { interviewHistory, pageSize } from "@/lib/interviews"
-import { sessionHash } from "@/lib/session"
+import { requireUser } from "@/lib/auth/session"
 
 export const metadata = { title: "Interview history | VocalAI" }
 
@@ -22,8 +22,10 @@ export default async function HistoryPage({
     Number.isInteger(requested) && requested > 0 && requested < 1000000
       ? requested
       : 1
-  const hash = await sessionHash()
-  const interviews = hash ? await interviewHistory(hash, page) : []
+  const user = await requireUser(
+    page === 1 ? "/history" : `/history?page=${page}`
+  )
+  const interviews = await interviewHistory(user.id, page)
   const hasOlder = interviews.length > pageSize
 
   return (
@@ -129,8 +131,7 @@ export default async function HistoryPage({
       </div>
       <p className="mt-5 flex justify-center gap-2 text-xs leading-5 text-slate-500 sm:text-[13px] dark:text-slate-400">
         <LockKeyhole aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-        Only interviews saved in this browser appear here. Clearing cookies
-        removes access.
+        Only interviews saved to your account appear here.
       </p>
     </InterviewShell>
   )

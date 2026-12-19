@@ -87,7 +87,7 @@ JobRole
 ├── InterviewQuestion[]
 ├── TranscriptMessage[]
 └── Feedback
-For anonymous access, I recommend storing a random session identifier in an HTTP-only cookie and its hash on the interview record. This keeps transcripts and feedback private without requiring accounts or login.
+Neon Auth owns user identities. Interviews belong to the verified account that started the call. All private reads and writes enforce that ownership, including transcripts and feedback through their parent interview. Legacy ownerless records remain hidden.
 
 ## 3. Target routes
 
@@ -120,7 +120,7 @@ Vapi webhook verification and API rate limiting will still be necessary.
 | 3 | Neon, Prisma 8, Elysia endpoints, and transcript persistence | High |
 | 4 | AI evaluation and scored feedback | High |
 | 5 | Database-backed roles, experience levels, and question selection | Medium |
-| 6 | Anonymous session privacy and usage limits | Medium |
+| 6 | Account privacy and usage limits | Medium |
 | 7 | Error handling and interview recovery | Medium |
 | 8 | Landing page and UI polish | Low |
 
@@ -130,10 +130,9 @@ Vapi webhook verification and API rate limiting will still be necessary.
 - TypeScript
 - Elysia for API routes
 - Modular endpoints inside app/api/elysia/
-- Single catch-all handler at app/api/[...slugs]/route.ts
+- Application APIs at `app/api/[[...slugs]]/route.ts` and managed auth at `app/api/auth/[...path]/route.ts`
 - Neon PostgreSQL
 - Prisma 8
 - Vapi for voice conversations
-- No authentication
-- No user accounts
-- No dashboard or account-based interview history for MVP
+- Neon Auth with verified email/password and Google sign-in
+- Account-based interview history at `/history`

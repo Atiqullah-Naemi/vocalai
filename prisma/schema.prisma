@@ -28,7 +28,9 @@ model Question {
 model Interview {
   id          Uuid                    @id @default(sql`gen_random_uuid()`)
   roleId      Uuid
-  sessionHash String
+  // Legacy rows remain unassigned. The migration requires an owner on new writes.
+  sessionHash String?
+  userId      Uuid?
   startedAt   DateTime(precision: 6)  @default(now())
   completedAt DateTime(precision: 6)?
   truncated   Boolean                 @default(false)
@@ -37,6 +39,7 @@ model Interview {
   feedback    Feedback?
 
   @@index([sessionHash, sort(completedAt, Desc)], name: "Interview_session_history_idx")
+  @@index([userId, sort(completedAt, Desc), sort(id, Desc)], name: "Interview_user_history_idx")
   @@map("Interview")
 }
 

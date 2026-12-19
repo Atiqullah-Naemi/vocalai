@@ -3,7 +3,8 @@ import { Elysia, t } from "elysia"
 import { evaluateInterview } from "@/lib/evaluation"
 import { formatTranscript, roles, transcriptLimit } from "@/lib/interview"
 import { getInterview, saveFeedback, saveInterview } from "@/lib/interviews"
-import { sessionHash } from "@/lib/session"
+import { callProof } from "@/lib/auth/call"
+import { authenticated } from "./auth"
 
 const message = t.Object({
   role: t.Union([t.Literal("assistant"), t.Literal("user")]),
@@ -11,24 +12,21 @@ const message = t.Object({
 })
 
 export const interviews = new Elysia({ prefix: "/interviews" })
-  .resolve(async ({ request, set, status }) => {
-    set.headers["Cache-Control"] = "no-store"
-    const origin = `${new URL(request.url).protocol}//${request.headers.get("host")}`
-    if (request.headers.get("origin") !== origin)
-      return status(403, { error: "Only same-origin requests are allowed." })
-    const hash = await sessionHash()
-    if (!hash) return status(403, { error: "Interview session missing." })
-    return { hash }
-  })
+  .use(authenticated)
   .post(
     "",
-    async ({ body, hash, status }) => {
+    async ({ body, userId, status }) => {
+      if (body.callProof !== callProof(userId, body.id)) {
+        return status(409, {
+          error: "Sign in with the account that started this interview.",
+        })
+      }
       const role = roles.find((option) => option.name === body.role)
       if (!role) return status(400, { error: "Unknown interview role." })
       if (formatTranscript(body.messages).join("").length > transcriptLimit)
         return status(413, { error: "Transcript is too long." })
       try {
-        const id = await saveInterview(hash, role, body)
+        const id = await saveInterview(userId, role, body)
         if (!id) return status(409, { error: "Could not save interview." })
         return { id }
       } catch {
@@ -38,6 +36,7 @@ export const interviews = new Elysia({ prefix: "/interviews" })
     {
       body: t.Object({
         id: t.String({ format: "uuid" }),
+        callProof: t.String({ maxLength: 64 }),
         startedAt: t.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
         role: t.String({ maxLength: 64 }),
         truncated: t.Boolean(),
@@ -48,9 +47,9 @@ export const interviews = new Elysia({ prefix: "/interviews" })
       }),
     }
   )
-  .post("/:id/feedback/retry", async ({ params, hash, status }) => {
+  .post("/:id/feedback/retry", async ({ params, userId, status }) => {
     try {
-      const interview = await getInterview(hash, params.id)
+      const interview = await getInterview(userId, params.id)
       if (!interview) return status(404, { error: "Interview unavailable." })
       if (interview.feedback) return { id: params.id }
       const apiKey = process.env.OPENAI_API_KEY
@@ -60,7 +59,9 @@ export const interviews = new Elysia({ prefix: "/interviews" })
         formatTranscript(interview.messages),
         apiKey
       )
-      await saveFeedback(params.id, feedback)
+      if (!(await saveFeedback(userId, params.id, feedback))) {
+        return status(404, { error: "Interview unavailable." })
+      }
       return { id: params.id }
     } catch {
       return status(502, { error: "Could not generate feedback. Try again." })

@@ -31,6 +31,8 @@ type Session = {
   closing?: boolean
 }
 
+type InterviewSave = CompletedInterview & { callProof: string }
+
 function voiceFailure(error: unknown, connected: boolean): VoiceStatus {
   if (typeof error === "object" && error !== null) {
     const type = "type" in error ? error.type : undefined
@@ -49,7 +51,7 @@ export function VoiceControls() {
   const router = useRouter()
   const current = useRef<Session | null>(null)
   const saveRequest = useRef<AbortController | null>(null)
-  const [retry, setRetry] = useState<CompletedInterview>()
+  const [retry, setRetry] = useState<InterviewSave>()
   const [roleName, setRoleName] = useState("")
   const role = roles.find((option) => option.name === roleName)
   const [turn, setTurn] = useState<Turn>()
@@ -101,10 +103,7 @@ export function VoiceControls() {
     }
   }, [stop])
 
-  async function finishInterview(
-    input: CompletedInterview,
-    closed?: Promise<void>
-  ) {
+  async function finishInterview(input: InterviewSave, closed?: Promise<void>) {
     if (saveRequest.current) return
     const controller = new AbortController()
     saveRequest.current = controller
@@ -117,6 +116,11 @@ export function VoiceControls() {
         closed,
       ])
       if (controller.signal.aborted) return
+      if (error && [401, 403, 409].includes(error.status)) {
+        setNotice("signIn")
+        setRetry(input)
+        return
+      }
       if (error) throw new Error("Save failed")
       setNotice("complete")
       router.replace(`/interview/${data.id}/report?generate=1`)
@@ -151,13 +155,14 @@ export function VoiceControls() {
       })
       if (signal.aborted) return
       if (error) {
+        if ([401, 403].includes(error.status)) return stop(session, "signIn")
         return stop(
           session,
           error.status === 503 ? "unavailable" : "tokenFailed"
         )
       }
 
-      const { token, assistantId } = data
+      const { token, assistantId, interviewId, callProof } = data
       const client = new Vapi(token)
       session.client = client
       const answers = createAnswerQueue(signal, ({ id, followUp }) => {
@@ -181,7 +186,7 @@ export function VoiceControls() {
             )
           })
           void finishInterview(
-            { id: crypto.randomUUID(), startedAt, ...input },
+            { id: interviewId, callProof, startedAt, ...input },
             closed
           )
         }
@@ -329,6 +334,16 @@ export function VoiceControls() {
           turn={turn}
           total={(role ?? roles[0]).questions.length}
         >
+          {!active && notice === "signIn" && (
+            <a
+              className="font-medium underline"
+              href="/auth/sign-in"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Sign in in a new tab
+            </a>
+          )}
           {retry && (
             <Button
               className="h-12 cursor-pointer rounded-xl bg-indigo-600 px-6 text-white hover:bg-indigo-700"

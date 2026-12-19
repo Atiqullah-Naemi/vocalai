@@ -1,0 +1,237 @@
+[
+  {
+    "id": "column.public.Interview.userId",
+    "label": "Add column \"userId\" to \"Interview\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "userId",
+        "table": "Interview"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"userId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Interview",
+          "userId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"userId\" on \"Interview\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"userId\"",
+        "sql": "ALTER TABLE \"public\".\"Interview\" ADD COLUMN \"userId\" uuid"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"userId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Interview",
+          "userId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"userId\" on \"Interview\""
+        }
+      },
+      {
+        "description": "verify column \"userId\" has type \"uuid\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Interview",
+          "userId",
+          "uuid"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.dropNotNull.Interview.sessionHash",
+    "label": "Drop NOT NULL on \"Interview\".\"sessionHash\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "sessionHash",
+        "table": "Interview"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"sessionHash\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Interview",
+          "sessionHash"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"sessionHash\" on \"Interview\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop NOT NULL on \"sessionHash\"",
+        "sql": "ALTER TABLE \"public\".\"Interview\" ALTER COLUMN \"sessionHash\" DROP NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"sessionHash\" is nullable",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "Interview",
+          "sessionHash",
+          "YES"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Interview.Interview_userId_fkey",
+    "label": "Add foreign key \"Interview_userId_fkey\" on \"Interview\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Interview_userId_fkey",
+        "table": "Interview"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Interview_userId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Interview_userId_fkey",
+          "public",
+          "\"public\".\"Interview\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Interview_userId_fkey\" on \"Interview\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Interview_userId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Interview\"\nADD CONSTRAINT \"Interview_userId_fkey\"\nFOREIGN KEY (\"userId\")\nREFERENCES \"neon_auth\".\"user\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Interview_userId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Interview_userId_fkey",
+          "public",
+          "\"public\".\"Interview\"",
+          "f",
+          "[\"userId\"]",
+          "\"neon_auth\".\"user\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "check.public.Interview.require_owner",
+    "label": "Require ownership on new interview writes",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "table": "Interview",
+        "name": "Interview_require_owner"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Preserve legacy interviews and require owners going forward",
+        "sql": "ALTER TABLE \"public\".\"Interview\" ADD CONSTRAINT \"Interview_require_owner\" CHECK (\"userId\" IS NOT NULL) NOT VALID"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify ownership check exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.\"Interview\"'::regclass AND conname = 'Interview_require_owner' AND contype = 'c') AS result"
+      }
+    ]
+  },
+  {
+    "id": "index.Interview.Interview_user_history_idx_6d5c07c5",
+    "label": "Create index \"Interview_user_history_idx_6d5c07c5\" on \"Interview\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Interview_user_history_idx_6d5c07c5",
+        "table": "Interview"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Interview_user_history_idx_6d5c07c5\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Interview_user_history_idx_6d5c07c5\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Interview_user_history_idx_6d5c07c5\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Interview_user_history_idx_6d5c07c5\"",
+        "sql": "CREATE INDEX \"Interview_user_history_idx_6d5c07c5\" ON \"public\".\"Interview\" (\"userId\", \"completedAt\" DESC, \"id\" DESC)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Interview_user_history_idx_6d5c07c5\" exists on \"Interview\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Interview_user_history_idx_6d5c07c5\"",
+          "i",
+          "I",
+          "\"public\".\"Interview\"",
+          "btree",
+          "[\"userId\",\"completedAt\",\"id\"]",
+          "[0,3,3]"
+        ]
+      }
+    ]
+  }
+]

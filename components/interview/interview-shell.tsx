@@ -1,6 +1,7 @@
 import { History, Mic } from "lucide-react"
 import Link from "next/link"
 import type { ReactNode } from "react"
+import { signOut } from "@/app/auth/actions"
 
 export function InterviewShell({
   children,
@@ -30,22 +31,36 @@ export function InterviewShell({
             </svg>
             VocalAI
           </Link>
-          <Link
-            className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 shadow-xs transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-500 sm:px-4 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/5"
-            href={history ? "/interview" : "/history"}
-          >
-            {history ? (
-              <>
-                <Mic aria-hidden="true" className="size-4" />
-                Practice interview
-              </>
-            ) : (
-              <>
-                <History aria-hidden="true" className="size-4" />
-                Interview history
-              </>
-            )}
-          </Link>
+          <nav className="flex items-center gap-4">
+            <Link
+              className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 shadow-xs transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-500 sm:px-4 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/5"
+              href={history ? "/interview" : "/history"}
+            >
+              {history ? (
+                <>
+                  <Mic aria-hidden="true" className="size-4" />
+                  <span className="sr-only sm:not-sr-only">
+                    Practice interview
+                  </span>
+                </>
+              ) : (
+                <>
+                  <History aria-hidden="true" className="size-4" />
+                  <span className="sr-only sm:not-sr-only">
+                    Interview history
+                  </span>
+                </>
+              )}
+            </Link>
+            <form action={signOut}>
+              <button
+                type="submit"
+                className="cursor-pointer text-sm font-medium hover:underline"
+              >
+                Sign out
+              </button>
+            </form>
+          </nav>
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-9">

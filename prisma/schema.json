@@ -141,7 +141,7 @@
                 }
               },
               "sessionHash": {
-                "nullable": false,
+                "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
@@ -161,6 +161,13 @@
                 "nullable": false,
                 "type": {
                   "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
+              "userId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/uuid@1",
                   "kind": "scalar"
                 }
               }
@@ -233,6 +240,9 @@
                 },
                 "truncated": {
                   "column": "truncated"
+                },
+                "userId": {
+                  "column": "userId"
                 }
               },
               "namespaceId": "public",
@@ -673,7 +683,7 @@
                 "sessionHash": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
-                  "nullable": false
+                  "nullable": true
                 },
                 "startedAt": {
                   "codecId": "pg/timestamptz-date@1",
@@ -695,6 +705,11 @@
                     "value": false
                   },
                   "nullable": false
+                },
+                "userId": {
+                  "codecId": "pg/uuid@1",
+                  "dataType": "pg/uuid",
+                  "nullable": true
                 }
               },
               "foreignKeys": [
@@ -726,6 +741,22 @@
                   ],
                   "name": "Interview_session_history_idx_4d9dbe33",
                   "prefix": "Interview_session_history_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "userId",
+                    {
+                      "direction": "desc",
+                      "name": "completedAt"
+                    },
+                    {
+                      "direction": "desc",
+                      "name": "id"
+                    }
+                  ],
+                  "name": "Interview_user_history_idx_6d5c07c5",
+                  "prefix": "Interview_user_history_idx",
                   "unique": false
                 }
               ],
@@ -1000,7 +1031,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "30fd5c34545deab4690ab8f48176c18705de11b3f523d78a75a5976b6410e890"
+    "storageHash": "cf58ea177212837c8d638bfcf67e9de3d1c666e7e56ec36a0df30f971324811d"
   },
   "requiredCapabilities": [
     "conn.interactiveTransactions",

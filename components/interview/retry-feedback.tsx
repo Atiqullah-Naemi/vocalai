@@ -4,6 +4,7 @@ import { CircleAlert, LoaderCircle, RotateCcw } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { apiClient } from "@/lib/api-client"
+import { signInPath } from "@/lib/auth/redirect"
 
 export function RetryFeedback({
   id,
@@ -24,6 +25,14 @@ export function RetryFeedback({
       const { error } = await apiClient.interviews({ id }).feedback.retry.post()
       if (!error) {
         setMessage("Feedback saved.")
+        router.refresh()
+        return
+      }
+      if ([401, 403].includes(error.status)) {
+        router.replace(signInPath(`/interview/${id}/report`))
+        return
+      }
+      if (error.status === 404) {
         router.refresh()
         return
       }

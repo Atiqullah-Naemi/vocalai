@@ -37,6 +37,13 @@ const notices = {
     detail: "Only completed interviews are saved.",
   },
   saving: { badge: "Saving", title: "Saving interview…" },
+  signIn: {
+    badge: "Sign-in required",
+    title: "Sign in to continue",
+    detail:
+      "Use the account you started with, then return to this tab and retry.",
+    error: CircleAlert,
+  },
   complete: { badge: "Saved", title: "Opening your report…" },
   saveFailed: {
     badge: "Not saved",

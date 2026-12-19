@@ -14,7 +14,7 @@ import { InterviewReport } from "@/components/interview/report"
 import { RetryFeedback } from "@/components/interview/retry-feedback"
 import { TranscriptMessage } from "@/components/interview/transcript-message"
 import { getInterview } from "@/lib/interviews"
-import { sessionHash } from "@/lib/session"
+import { requireUser } from "@/lib/auth/session"
 
 export const metadata = { title: "Interview report | VocalAI" }
 
@@ -27,9 +27,10 @@ export default async function ReportPage({
 }) {
   const { id } = await params
   const { generate } = await searchParams
-  const hash = await sessionHash()
-  if (!hash) notFound()
-  const interview = await getInterview(hash, id)
+  const user = await requireUser(
+    `/interview/${id}/report${generate === "1" ? "?generate=1" : ""}`
+  )
+  const interview = await getInterview(user.id, id)
   if (!interview) notFound()
   return (
     <InterviewShell>

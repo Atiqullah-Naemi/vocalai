@@ -1,23 +1,16 @@
-import { createHmac } from "node:crypto"
+import { createHmac, randomUUID } from "node:crypto"
 import { Elysia } from "elysia"
-import { ensureSession } from "@/lib/session"
+import { callProof } from "@/lib/auth/call"
+import { authenticated } from "./auth"
 
 function encode(value: object) {
   return Buffer.from(JSON.stringify(value)).toString("base64url")
 }
 
-export const voice = new Elysia().post(
-  "/voice/token",
-  async ({ request, set, status }) => {
-    set.headers["Cache-Control"] = "no-store"
-
+export const voice = new Elysia()
+  .use(authenticated)
+  .post("/voice/token", ({ request, userId, status }) => {
     const origin = request.headers.get("origin")
-    if (
-      origin !==
-      `${new URL(request.url).protocol}//${request.headers.get("host")}`
-    ) {
-      return status(403, { error: "Only same-origin requests are allowed." })
-    }
 
     const privateKey = process.env.VAPI_PRIVATE_KEY
     const orgId = process.env.VAPI_ORG_ID
@@ -43,7 +36,11 @@ export const voice = new Elysia().post(
       .update(unsigned)
       .digest("base64url")
 
-    await ensureSession()
-    return { token: `${unsigned}.${signature}`, assistantId }
-  }
-)
+    const interviewId = randomUUID()
+    return {
+      token: `${unsigned}.${signature}`,
+      assistantId,
+      interviewId,
+      callProof: callProof(userId, interviewId),
+    }
+  })

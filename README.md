@@ -23,10 +23,21 @@ VAPI_ASSISTANT_ID=
 OPENAI_API_KEY=
 DATABASE_URL=
 DATABASE_URL_UNPOOLED=
+NEON_AUTH_BASE_URL=
+NEON_AUTH_COOKIE_SECRET=
 ```
 
 Use Node 24.11+ and `pnpm install`. Set `DATABASE_URL` to the pooled Neon URL
 and `DATABASE_URL_UNPOOLED` to the direct URL for the same PostgreSQL 18 branch.
+Enable Neon Auth (managed Better Auth) on that branch before migrating. Set
+`NEON_AUTH_BASE_URL` to its Auth URL and generate a unique server secret with
+`openssl rand -hex 32` for `NEON_AUTH_COOKIE_SECRET`. Use email/password
+with OTP verification required, send codes on sign-up and sign-in, enable
+automatic sign-in after verification and session revocation on password reset.
+Enable Google and allow your app origin. Shared Google credentials and mail
+are for development; configure dedicated Google credentials, trusted HTTPS
+origins and custom SMTP in Neon before production.
+
 For a new database, review `pnpm exec prisma db migrate --dry-run`, then run
 `pnpm exec prisma db migrate`, `pnpm exec prisma db verify`, and `pnpm db:seed`.
 Seeding inserts missing roles and questions without replacing existing records.
@@ -39,8 +50,10 @@ when you click **End interview**. Only completed interviews are saved. Use HTTPS
 testing outside localhost.
 The [public Vapi JWT](https://docs.vapi.ai/customization/jwt-authentication)
 expires after 60 seconds and is restricted to this origin and assistant.
-The token and feedback endpoints are anonymous; apply rate limits before
-public deployment.
+All interview APIs require a verified account and a same-origin POST. The
+voice endpoint also returns an interview ID and a signed proof for that user.
+Send both with the completed interview, including on retries. Apply usage
+limits before public deployment.
 
 ## Interview reports
 
@@ -56,14 +69,21 @@ if the end event is missing). The report calls
 existing feedback. If scoring fails, retry from the report page.
 
 Open `/history` to see past interviews and `/interview/[id]/report` to read
-the saved transcript and scores. An HTTP-only cookie identifies the browser.
-The database stores its hash. The cookie expires 90 days after the last voice
-token request. Clearing it removes access without deleting database records.
+the saved transcript and scores. Sign in on another device with the same
+account to see the same history. Legacy anonymous interviews remain hidden
+and unassigned. The ownership migration keeps their hashes and uses a
+`NOT VALID` check to require owners on all future writes, plus a foreign key
+to `neon_auth.user`. Use the checked-in migrations for these constraints;
+the app contract alone does not manage Neon's schema.
 
-Run `node --test tests/*.test.mjs` for unit tests. To include the persistence
-test, run the dev server against a seeded development database, then use
-`TEST_APP_ORIGIN=http://localhost:3000 node --env-file=.env.local --test tests/*.test.mjs`.
-The test uses synthetic data and removes its interview afterward.
+Run `node --test tests/*.test.mjs` for unit tests. For integration tests use
+a seeded development branch, start the app and set `TEST_APP_ORIGIN` to its
+origin, e.g. `http://localhost:3000`. Provide `TEST_USER_A_COOKIE` and
+`TEST_USER_B_COOKIE` as Cookie headers from separate verified test accounts
+in the test process environment. Optionally set `TEST_LEGACY_INTERVIEW_ID`
+to a known unassigned interview. Run `node --env-file=.env.local --test tests/*.test.mjs`.
+The test requests a voice token but never starts a call. It uses synthetic
+feedback and removes its own interview afterward.
 
 ## Adding components
 

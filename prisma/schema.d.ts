@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'30fd5c34545deab4690ab8f48176c18705de11b3f523d78a75a5976b6410e890'>;
+  StorageHashBase<'cf58ea177212837c8d638bfcf67e9de3d1c666e7e56ec36a0df30f971324811d'>;
 export type ExecutionHash = ExecutionHashBase<string>;
 export type ProfileHash =
   ProfileHashBase<'acce1918cc027c4643d54a338c3244818bcb05a68c5bf3bee655dc1ed12e8310'>;
@@ -339,6 +339,7 @@ export namespace Models {
     sessionHash: FieldOutputTypes['public']['Interview']['sessionHash'];
     startedAt: FieldOutputTypes['public']['Interview']['startedAt'];
     truncated: FieldOutputTypes['public']['Interview']['truncated'];
+    userId: FieldOutputTypes['public']['Interview']['userId'];
     feedback: public_Feedback | null;
     questions: public_InterviewQuestion[];
     role: public_JobRole;
@@ -491,7 +492,7 @@ type ContractBase = Omit<
                 readonly sessionHash: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
+                  readonly nullable: true;
                   readonly many: false;
                 };
                 readonly startedAt: {
@@ -512,6 +513,12 @@ type ContractBase = Omit<
                   };
                   readonly many: false;
                 };
+                readonly userId: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
               };
               primaryKey: { readonly columns: readonly ['id'] };
               uniques: readonly [];
@@ -522,6 +529,16 @@ type ContractBase = Omit<
                   readonly columns: readonly [
                     'sessionHash',
                     { readonly name: 'completedAt'; readonly direction: 'desc' },
+                  ];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'Interview_user_history_idx_6d5c07c5';
+                  readonly prefix: 'Interview_user_history_idx';
+                  readonly columns: readonly [
+                    'userId',
+                    { readonly name: 'completedAt'; readonly direction: 'desc' },
+                    { readonly name: 'id'; readonly direction: 'desc' },
                   ];
                   readonly unique: false;
                 },
@@ -829,7 +846,7 @@ type ContractBase = Omit<
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
               };
               readonly sessionHash: {
-                readonly nullable: false;
+                readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly startedAt: {
@@ -843,6 +860,10 @@ type ContractBase = Omit<
               readonly truncated: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly userId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
               };
             };
             readonly relations: {
@@ -892,6 +913,7 @@ type ContractBase = Omit<
                 readonly sessionHash: { readonly column: 'sessionHash' };
                 readonly startedAt: { readonly column: 'startedAt' };
                 readonly truncated: { readonly column: 'truncated' };
+                readonly userId: { readonly column: 'userId' };
               };
             };
           };

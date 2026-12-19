@@ -3,7 +3,7 @@ import type { CompletedInterview, Role, TranscriptEntry } from "./interview"
 import { db } from "./prisma"
 
 export async function saveInterview(
-  sessionHash: string,
+  userId: string,
   role: Role,
   input: CompletedInterview
 ) {
@@ -39,7 +39,7 @@ export async function saveInterview(
         {
           id: input.id,
           roleId: catalog.id,
-          sessionHash,
+          userId,
           startedAt: new Date(Math.min(input.startedAt, completedAt.getTime())),
           completedAt,
           truncated: input.truncated,
@@ -47,9 +47,10 @@ export async function saveInterview(
       ],
       { onConflict: "skip", conflictOn: ["id"] }
     )
-    // A retry after a lost response can only reuse this session's own save.
+    // A retry after a lost response can only reuse this user's own save.
     if (!inserted) {
-      const existing = await Interview.where({ id: input.id, sessionHash })
+      const existing = await Interview.where({ id: input.id, userId })
+        .where((row) => row.completedAt.isNotNull())
         .select("id")
         .first()
       return existing?.id
@@ -62,8 +63,8 @@ export async function saveInterview(
 
 export const pageSize = 20
 
-export async function interviewHistory(sessionHash: string, page: number) {
-  return db.orm.public.Interview.where({ sessionHash })
+export async function interviewHistory(userId: string, page: number) {
+  return db.orm.public.Interview.where({ userId })
     .where((row) => row.completedAt.isNotNull())
     .select("id", "startedAt", "completedAt")
     .include("role", (r) => r.select("name"))
@@ -75,9 +76,9 @@ export async function interviewHistory(sessionHash: string, page: number) {
     .toArray()
 }
 
-export async function getInterview(sessionHash: string, id: string) {
+export async function getInterview(userId: string, id: string) {
   if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) return
-  const row = await db.orm.public.Interview.where({ id, sessionHash })
+  const row = await db.orm.public.Interview.where({ id, userId })
     .where((i) => i.completedAt.isNotNull())
     .select("truncated", "startedAt", "completedAt")
     .include("role", (r) => r.select("name"))
@@ -117,19 +118,36 @@ export async function getInterview(sessionHash: string, id: string) {
   }
 }
 
-export async function saveFeedback(interviewId: string, feedback: Feedback) {
-  await db.orm.public.Feedback.createAndCount(
-    [
-      {
-        interviewId,
-        overallScore: feedback.overallScore,
-        questions: feedback.questions.map(({ score, comment }) => ({
-          score,
-          comment,
-        })),
-        improvements: feedback.improvements,
-      },
-    ],
-    { onConflict: "skip", conflictOn: ["interviewId"] }
-  )
+export async function saveFeedback(
+  userId: string,
+  interviewId: string,
+  feedback: Feedback
+) {
+  return db.transaction(async (tx) => {
+    // Keep ownership and completion stable from this check through the insert.
+    const owned = await tx.orm.public.Interview.where({
+      id: interviewId,
+      userId,
+    })
+      .where((row) => row.completedAt.isNotNull())
+      .select("id")
+      .forShare()
+      .first()
+    if (!owned) return false
+    await tx.orm.public.Feedback.createAndCount(
+      [
+        {
+          interviewId: owned.id,
+          overallScore: feedback.overallScore,
+          questions: feedback.questions.map(({ score, comment }) => ({
+            score,
+            comment,
+          })),
+          improvements: feedback.improvements,
+        },
+      ],
+      { onConflict: "skip", conflictOn: ["interviewId"] }
+    )
+    return true
+  })
 }
