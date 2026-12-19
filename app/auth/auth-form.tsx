@@ -48,8 +48,11 @@ const messages = new Map([
   ["google", "Google sign-in failed. Please try again."],
   [
     "code",
-    "That code is invalid or expired. Check your email or request a new code.",
+    "The code didn’t match or has expired. Use the newest code sent to this email address.",
   ],
+  ["digits", "Enter the digits from your verification email."],
+  ["limited", "Too many attempts. Wait a few minutes before trying again."],
+  ["unavailable", "Email verification is unavailable. Please try again later."],
   [
     "reset",
     "Unable to reset your password. Check your code or request a new one.",
@@ -99,7 +102,7 @@ export async function AuthForm({
         </h1>
         {verify && (
           <p className="mb-4">
-            Enter the verification code sent to your email.
+            Enter the latest verification code sent to your email.
           </p>
         )}
         {reset && (
@@ -147,8 +150,9 @@ export async function AuthForm({
             <input
               className={input}
               type="email"
-              name="email"
-              defaultValue={email}
+                name="email"
+                defaultValue={email}
+                readOnly={verify && Boolean(email)}
               autoComplete="email"
               maxLength={254}
               required
@@ -190,7 +194,7 @@ export async function AuthForm({
           >
             {submit}
           </Button>
-          {verify && (
+          {verify && !email && (
             <button
               type="submit"
               formAction={resend}
@@ -206,6 +210,15 @@ export async function AuthForm({
             </Link>
           )}
         </form>
+        {verify && email && (
+          <form action={resend} className="mt-4 text-center">
+            <input type="hidden" name="returnTo" value={next} />
+            <input type="hidden" name="email" value={email} />
+            <button type="submit" className={link}>
+              Resend code
+            </button>
+          </form>
+        )}
         <p className="mt-6 text-center">
           {login ? (
             <>

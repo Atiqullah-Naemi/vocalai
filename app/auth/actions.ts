@@ -75,12 +75,23 @@ export async function google(form: FormData) {
 }
 
 export async function verifyEmail(form: FormData) {
-  const email = field(form, "email").trim()
+  const email = field(form, "email").trim().toLowerCase()
+  const otp = field(form, "code")
+    .normalize("NFKC")
+    .replace(/[\s\p{Cf}-]/gu, "")
+    .replace(/[٠-٩۰-۹]/gu, (digit) => String(digit.charCodeAt(0) & 15))
+  if (!/^[0-9]+$/.test(otp)) go("verify-email", form, "digits")
   const { error } = await emailOtp().verifyEmail({
     email,
-    otp: field(form, "code").trim(),
+    otp,
   })
-  if (error) go("verify-email", form, "code")
+  if (error) {
+    if (error.status === 429) go("verify-email", form, "limited")
+    if (error.status !== 400) go("verify-email", form, "unavailable")
+    go("verify-email", form, "code")
+  }
+  const store = await cookies()
+  store.delete({ name: "pending-email", path: "/auth" })
   redirect(destination(form))
 }
 
@@ -90,6 +101,7 @@ export async function resend(form: FormData) {
     email,
     type: "email-verification",
   })
+  if (error?.status === 429) go("verify-email", form, "limited")
   if (error) go("verify-email", form, "delivery")
   await rememberEmail(email)
   go("verify-email", form, "sent")
