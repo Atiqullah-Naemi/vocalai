@@ -4,10 +4,15 @@ import { cookies, headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { returnPath, signInPath } from "@/lib/auth/redirect"
 import { auth, emailOtp } from "@/lib/auth/server"
+import { currentUser } from "@/lib/auth/session"
 
 function field(form: FormData, key: string) {
   const value = form.get(key)
   return typeof value === "string" ? value : ""
+}
+
+function emailAddress(form: FormData) {
+  return field(form, "email").trim().toLowerCase()
 }
 
 function destination(form: FormData) {
@@ -22,9 +27,9 @@ function go(page: string, form: FormData, message?: string): never {
 
 // Keep email addresses out of redirect URLs. This cookie only prefills a form;
 // Neon verifies the submitted address and code together.
-async function rememberEmail(email: string) {
+async function rememberEmail(email: string, cookie = "pending-email") {
   const store = await cookies()
-  store.set("pending-email", email.slice(0, 254), {
+  store.set(cookie, email.slice(0, 254), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -34,19 +39,20 @@ async function rememberEmail(email: string) {
 }
 
 export async function signUp(form: FormData) {
-  const email = field(form, "email").trim()
-  const { error } = await auth.signUp.email({
+  const email = emailAddress(form)
+  const { data, error } = await auth.signUp.email({
     name: field(form, "name").trim(),
     email,
     password: field(form, "password"),
   })
   if (error) go("sign-up", form, "registration")
+  if (data?.user.emailVerified && data.token) redirect(destination(form))
   await rememberEmail(email)
   go("verify-email", form)
 }
 
 export async function signIn(form: FormData) {
-  const email = field(form, "email").trim()
+  const email = emailAddress(form)
   const { error } = await auth.signIn.email({
     email,
     password: field(form, "password"),
@@ -75,7 +81,7 @@ export async function google(form: FormData) {
 }
 
 export async function verifyEmail(form: FormData) {
-  const email = field(form, "email").trim().toLowerCase()
+  const email = emailAddress(form)
   const otp = field(form, "code")
     .normalize("NFKC")
     .replace(/[\s\p{Cf}-]/gu, "")
@@ -86,9 +92,14 @@ export async function verifyEmail(form: FormData) {
     otp,
   })
   if (error) {
-    if (error.status === 429) go("verify-email", form, "limited")
-    if (error.status !== 400) go("verify-email", form, "unavailable")
-    go("verify-email", form, "code")
+    // A previous submission may already have consumed the single-use code.
+    const user = await currentUser()
+    if (!user?.emailVerified || user.email.toLowerCase() !== email) {
+      if (error.status === 429) go("verify-email", form, "limited")
+      if (error.status === 400 && /otp|one-time password/i.test(error.message))
+        go("verify-email", form, "code")
+      go("verify-email", form, "unavailable")
+    }
   }
   const store = await cookies()
   store.delete({ name: "pending-email", path: "/auth" })
@@ -96,7 +107,7 @@ export async function verifyEmail(form: FormData) {
 }
 
 export async function resend(form: FormData) {
-  const email = field(form, "email").trim()
+  const email = emailAddress(form)
   const { error } = await emailOtp().sendVerificationOtp({
     email,
     type: "email-verification",
@@ -108,23 +119,25 @@ export async function resend(form: FormData) {
 }
 
 export async function forgotPassword(form: FormData) {
-  const email = field(form, "email").trim()
+  const email = emailAddress(form)
   const { error } = await emailOtp().sendVerificationOtp({
     email,
     type: "forget-password",
   })
   if (error && error.status >= 500) go("forgot-password", form, "delivery")
-  await rememberEmail(email)
+  await rememberEmail(email, "reset-email")
   go("reset-password", form)
 }
 
 export async function resetPassword(form: FormData) {
   const { error } = await emailOtp().resetPassword({
-    email: field(form, "email").trim(),
+    email: emailAddress(form),
     otp: field(form, "code").trim(),
     password: field(form, "password"),
   })
   if (error) go("reset-password", form, "reset")
+  const store = await cookies()
+  store.delete({ name: "reset-email", path: "/auth" })
   go("sign-in", form, "updated")
 }
 
@@ -133,6 +146,7 @@ export async function signOut() {
   if (error) redirect("/auth/sign-in?message=logout")
   const store = await cookies()
   store.delete({ name: "pending-email", path: "/auth" })
+  store.delete({ name: "reset-email", path: "/auth" })
   store.delete("interview-session")
   redirect("/auth/sign-in")
 }

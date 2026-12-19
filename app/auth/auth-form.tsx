@@ -1,7 +1,10 @@
 import Link from "next/link"
 import { cookies } from "next/headers"
+import { redirect } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { returnPath } from "@/lib/auth/redirect"
+import { currentUser } from "@/lib/auth/session"
+import { AuthControls } from "./auth-controls"
 import {
   forgotPassword,
   google,
@@ -48,7 +51,7 @@ const messages = new Map([
   ["google", "Google sign-in failed. Please try again."],
   [
     "code",
-    "The code didn’t match or has expired. Use the newest code sent to this email address.",
+    "This code is invalid, expired, or already used. If you already verified your email, sign in. Otherwise, request a new code.",
   ],
   ["digits", "Enter the digits from your verification email."],
   ["limited", "Too many attempts. Wait a few minutes before trying again."],
@@ -84,8 +87,19 @@ export async function AuthForm({
   const register = view === "sign-up"
   const verify = view === "verify-email"
   const reset = view === "reset-password"
-  const email =
-    verify || reset ? (await cookies()).get("pending-email")?.value : undefined
+  let email =
+    verify || reset
+      ? (await cookies()).get(reset ? "reset-email" : "pending-email")?.value
+      : undefined
+  if (verify) {
+    const user = await currentUser()
+    if (
+      user?.emailVerified &&
+      (!email || user.email.toLowerCase() === email.toLowerCase())
+    )
+      redirect(next)
+    email ??= user?.email
+  }
   const notice = messages.get(message ?? "")
 
   return (
@@ -188,37 +202,13 @@ export async function AuthForm({
               Forgot password?
             </Link>
           )}
-          <Button
-            type="submit"
-            className="h-11 cursor-pointer rounded-xl bg-indigo-600 text-white hover:bg-indigo-700"
-          >
-            {submit}
-          </Button>
-          {verify && !email && (
-            <button
-              type="submit"
-              formAction={resend}
-              formNoValidate
-              className={link}
-            >
-              Resend code
-            </button>
-          )}
+          <AuthControls submit={submit} resend={verify ? resend : undefined} />
           {reset && (
             <Link href={href("forgot-password")} className={link}>
               Request another code
             </Link>
           )}
         </form>
-        {verify && email && (
-          <form action={resend} className="mt-4 text-center">
-            <input type="hidden" name="returnTo" value={next} />
-            <input type="hidden" name="email" value={email} />
-            <button type="submit" className={link}>
-              Resend code
-            </button>
-          </form>
-        )}
         <p className="mt-6 text-center">
           {login ? (
             <>

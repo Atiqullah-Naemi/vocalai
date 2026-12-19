@@ -11,7 +11,9 @@ export const auth = createNeonAuth({ baseUrl, cookies: { secret } })
 
 // The SDK exposes the OTP plugin through a dynamic proxy typed as unknown.
 // Verify its methods before using this subset of the managed API.
-type OtpResult = Promise<{ error: { status: number } | null }>
+type OtpResult = Promise<{
+  error: { status: number; message: string } | null
+}>
 type EmailOtp = {
   verifyEmail(input: { email: string; otp: string }): OtpResult
   sendVerificationOtp(input: {
