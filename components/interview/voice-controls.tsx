@@ -1,9 +1,11 @@
 "use client"
 
 import Vapi from "@vapi-ai/web"
+import { Mic, PhoneOff, RotateCcw } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useRef, useState } from "react"
 
+import { Button } from "@/components/ui/button"
 import { apiClient } from "@/lib/api-client"
 import {
   createInterview,
@@ -14,9 +16,27 @@ import {
 } from "@/lib/interview"
 import { interviewAssistant, interviewEvent } from "@/lib/prompts"
 
+import { LiveTranscript } from "./live-transcript"
+import { RolePicker } from "./role-picker"
+import { VoiceStage, type VoiceStatus } from "./voice-stage"
+
 type Session = {
   controller: AbortController
   client?: Vapi
+}
+
+function voiceFailure(error: unknown, connected: boolean): VoiceStatus {
+  if (typeof error === "object" && error !== null) {
+    const type = "type" in error ? error.type : undefined
+    if (
+      type === "microphone-preflight-NotAllowedError" ||
+      type === "microphone-preflight-PermissionDeniedError" ||
+      ("name" in error && error.name === "NotAllowedError")
+    ) {
+      return "micDenied"
+    }
+  }
+  return connected ? "lost" : "failed"
 }
 
 export function VoiceControls() {
@@ -30,10 +50,12 @@ export function VoiceControls() {
   const [turn, setTurn] = useState<Turn>()
   const [transcript, setTranscript] = useState<TranscriptEntry[]>([])
   const [active, setActive] = useState(false)
-  const [message, setMessage] = useState("")
+  const [notice, setNotice] = useState<VoiceStatus>()
+  const [speaking, setSpeaking] = useState(false)
+  const [interrupted, setInterrupted] = useState(false)
 
   const stop = useCallback(
-    async (session = current.current, message = "Interview stopped.") => {
+    async (session = current.current, notice: VoiceStatus = "stopped") => {
       if (
         !session ||
         current.current !== session ||
@@ -44,12 +66,12 @@ export function VoiceControls() {
       try {
         await session.client?.stop()
       } catch {
-        message = "Could not disconnect. Reload this page to close the call."
+        notice = "disconnectFailed"
       }
       if (current.current === session) {
         current.current = null
         setActive(false)
-        setMessage(message)
+        setNotice(notice)
         return true
       }
     },
@@ -75,7 +97,7 @@ export function VoiceControls() {
     feedbackRequest.current = controller
     setGenerating(true)
     setRetry(undefined)
-    setMessage("Saving interview…")
+    setNotice("saving")
     const options = { fetch: { signal: controller.signal } }
     let saved = false
     try {
@@ -83,16 +105,12 @@ export function VoiceControls() {
       if (controller.signal.aborted) return
       if (error) throw new Error("Save failed")
       saved = true
-      setMessage("Interview saved. Generating feedback…")
+      setNotice("generating")
       const result = await apiClient
         .interviews({ id: data.id })
         .feedback.retry.post(undefined, options)
       if (controller.signal.aborted) return
-      setMessage(
-        result.error
-          ? "Feedback unavailable. Retry from your report."
-          : "Interview complete."
-      )
+      setNotice(result.error ? "feedbackFailed" : "complete")
       router.push(`/interview/${data.id}/report`)
     } catch {
       if (controller.signal.aborted) return
@@ -100,9 +118,7 @@ export function VoiceControls() {
         router.push(`/interview/${input.id}/report`)
         return
       }
-      setMessage(
-        "Could not save your interview. Check your connection and allow cookies, then retry."
-      )
+      setNotice("saveFailed")
       setRetry(input)
     } finally {
       feedbackRequest.current = null
@@ -121,7 +137,9 @@ export function VoiceControls() {
     setActive(true)
     setTurn(undefined)
     setTranscript([])
-    setMessage("Connecting…")
+    setSpeaking(false)
+    setInterrupted(false)
+    let connected = false
 
     try {
       const { data, error } = await apiClient.voice.token.post(undefined, {
@@ -131,9 +149,7 @@ export function VoiceControls() {
       if (error) {
         return stop(
           session,
-          error.status === 503
-            ? "Voice is not configured on the server."
-            : "Could not get a voice token. Try again."
+          error.status === 503 ? "unavailable" : "tokenFailed"
         )
       }
 
@@ -142,7 +158,31 @@ export function VoiceControls() {
       session.client = client
       client.on("call-start", () => {
         startedAt = Date.now()
+        connected = true
         if (!signal.aborted) setTurn(interview.turn)
+      })
+      client.on("speech-start", () => {
+        if (!signal.aborted) setSpeaking(true)
+      })
+      client.on("speech-end", () => {
+        if (!signal.aborted) setSpeaking(false)
+      })
+      client.on("network-connection", (event: unknown) => {
+        if (
+          signal.aborted ||
+          !event ||
+          typeof event !== "object" ||
+          !("event" in event)
+        )
+          return
+        if (event.event === "interrupted" || event.event === "disconnected")
+          setInterrupted(true)
+        if (
+          event.event === "restored" ||
+          event.event === "connected" ||
+          event.event === "reconnected"
+        )
+          setInterrupted(false)
       })
       client.on("message", (payload: unknown) => {
         if (signal.aborted) return
@@ -159,18 +199,13 @@ export function VoiceControls() {
         try {
           client.say(next.text, next.kind === "closing")
         } catch {
-          void stop(session, "Could not continue the interview. Try again.")
+          void stop(session, "speechFailed")
         }
       })
       client.on("call-end", async () => {
         if (signal.aborted) return
         const input = interview.feedbackInput
-        const stopped = await stop(
-          session,
-          input
-            ? "Interview complete."
-            : "The call ended before the interview was complete."
-        )
+        const stopped = await stop(session, input ? "complete" : "lost")
         if (stopped && input) {
           await finishInterview({
             id: crypto.randomUUID(),
@@ -188,10 +223,7 @@ export function VoiceControls() {
           error.type === "audio-processing-setup-error"
         )
           return
-        void stop(
-          session,
-          "Voice connection failed. Check microphone access and try again."
-        )
+        void stop(session, voiceFailure(error, connected))
       })
 
       const call = await client.start(
@@ -200,87 +232,70 @@ export function VoiceControls() {
       )
       // Stop may have happened while the SDK was still creating the connection.
       if (signal.aborted) await client.stop()
-      else if (!call)
-        await stop(session, "Could not start the call. Try again.")
-    } catch {
-      await stop(session, "Could not connect. Try again.")
+      else if (!call) await stop(session, voiceFailure(null, connected))
+    } catch (error) {
+      await stop(session, voiceFailure(error, connected))
     }
   }
 
-  let status = message
-  if (active && role && turn) {
-    status =
-      turn.kind === "closing"
-        ? "Ending interview…"
-        : `Question ${turn.number} of ${role.questions.length}${turn.kind === "follow-up" ? " (follow-up)" : ""}`
+  function voiceStatus(): VoiceStatus {
+    if (!active) return notice ?? (role ? "ready" : "idle")
+    if (interrupted) return "interrupted"
+    if (!turn) return "connecting"
+    if (turn.kind === "closing") return "closing"
+    return speaking ? "speaking" : "listening"
   }
+
+  const startLabel = turn
+    ? "Start new interview"
+    : notice
+      ? "Try again"
+      : "Start interview"
 
   return (
     <>
-      <p className="mb-3">
-        After all five questions, we save your transcript and send it to OpenAI
-        for feedback. You can reopen the report from Interview history in this
-        browser.
-      </p>
-      <label>
-        Role{" "}
-        <select
-          className="border bg-background p-1"
-          value={roleName}
-          onChange={(event) => setRoleName(event.target.value)}
-          disabled={active || generating}
+      <RolePicker
+        value={roleName}
+        onChange={setRoleName}
+        disabled={active || generating}
+      />
+      <div className="mt-5 grid gap-5 lg:mt-6 lg:grid-cols-[1.65fr_1fr] lg:gap-6">
+        <VoiceStage
+          status={voiceStatus()}
+          turn={turn}
+          total={(role ?? roles[0]).questions.length}
         >
-          <option value="">Choose a role</option>
-          {roles.map(({ name }) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>{" "}
-      <button
-        className="border px-3 py-1 disabled:opacity-50"
-        type="button"
-        disabled={active || generating || !role}
-        onClick={start}
-      >
-        Start
-      </button>{" "}
-      <button
-        className="border px-3 py-1 disabled:opacity-50"
-        type="button"
-        disabled={!active}
-        onClick={() => void stop()}
-      >
-        Stop
-      </button>
-      <p className="my-3" role="status">
-        {status}
-      </p>
-      {retry && (
-        <button
-          className="mb-3 border px-3 py-1"
-          type="button"
-          onClick={() => void finishInterview(retry)}
-        >
-          Retry saving
-        </button>
-      )}
-      {transcript.length > 0 && (
-        <section>
-          <h2 className="font-semibold">Transcript</h2>
-          <ol>
-            {transcript.map((entry, index) => (
-              <li key={index}>
-                <strong>
-                  {entry.role === "user" ? "You" : "Interviewer"}:
-                </strong>{" "}
-                {entry.text}
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
+          {retry && (
+            <Button
+              className="h-12 cursor-pointer rounded-xl bg-indigo-600 px-6 text-white hover:bg-indigo-700"
+              onClick={() => void finishInterview(retry)}
+            >
+              <RotateCcw /> Retry saving
+            </Button>
+          )}
+          {active ? (
+            <Button
+              className="h-12 min-w-52 cursor-pointer gap-2 rounded-xl bg-rose-600 text-base text-white hover:bg-rose-700"
+              onClick={() => void stop()}
+            >
+              <PhoneOff className="size-5" />{" "}
+              {turn ? "End interview" : "Cancel"}
+            </Button>
+          ) : (
+            <Button
+              variant={retry ? "outline" : "default"}
+              className={`h-12 min-w-52 cursor-pointer gap-2 rounded-xl text-base ${retry ? "" : "bg-indigo-600 text-white shadow-md shadow-indigo-500/20 hover:bg-indigo-700 disabled:opacity-65"}`}
+              type="button"
+              disabled={generating || !role}
+              onClick={start}
+            >
+              <Mic className="size-5" />
+              {startLabel}
+            </Button>
+          )}
+        </VoiceStage>
+        <LiveTranscript entries={transcript} active={active} />
+      </div>
     </>
   )
 }

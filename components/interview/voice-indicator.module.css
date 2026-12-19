@@ -1,0 +1,69 @@
+.orb {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: clamp(7rem, 13vw, 9rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: white;
+  background:
+    radial-gradient(ellipse at 24% 12%, #8dedff 0%, transparent 42%),
+    radial-gradient(ellipse at 84% 84%, #e39bff 0%, transparent 41%),
+    linear-gradient(140deg, #548cff 15%, #5147ff 48%, #7a38f8 78%);
+  box-shadow:
+    inset 0 0 4px 2px #ffffffa3,
+    inset 0 0 16px 2px #d3caff85,
+    0 10px 32px #6545ff33,
+    0 0 0 8px #8c85ff14,
+    0 0 0 17px #ada9ff10;
+}
+
+.orb::before,
+.orb::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 3%;
+  border: 1px solid #ffffff61;
+  border-radius: 58% 42% 61% 39% / 45% 38% 62% 55%;
+  box-shadow:
+    inset 0 3px 12px #eaeaff69,
+    0 0 8px #dbdeff61;
+  transform: rotate(-27deg);
+}
+
+.orb::after {
+  transform: rotate(82deg);
+}
+
+.orb[data-listening="true"] {
+  background: linear-gradient(140deg, #5ce6c9, #00888d 52%, #477dff);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .orb[data-speaking="true"] span {
+    animation: speak 0.68s ease-in-out infinite alternate;
+  }
+
+  .orb[data-listening="true"]::before {
+    animation: listen 1.8s ease-out infinite;
+  }
+}
+
+@keyframes speak {
+  from {
+    transform: scaleY(0.28);
+  }
+  to {
+    transform: scaleY(1.05);
+  }
+}
+
+@keyframes listen {
+  to {
+    transform: scale(1.4);
+    border-color: #2dd4bf;
+    opacity: 0;
+  }
+}
