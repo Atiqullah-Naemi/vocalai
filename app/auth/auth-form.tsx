@@ -150,9 +150,9 @@ export async function AuthForm({
             <input
               className={input}
               type="email"
-                name="email"
-                defaultValue={email}
-                readOnly={verify && Boolean(email)}
+              name="email"
+              defaultValue={email}
+              readOnly={verify && Boolean(email)}
               autoComplete="email"
               maxLength={254}
               required
