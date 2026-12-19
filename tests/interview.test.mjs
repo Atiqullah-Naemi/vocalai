@@ -1,11 +1,77 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
+import { createAnswerQueue } from "../lib/answer-queue.ts"
 import { createInterview, roles } from "../lib/interview.ts"
-import { interviewAssistant, interviewEvent } from "../lib/prompts.ts"
+import {
+  candidateSpeech,
+  interviewAssistant,
+  interviewEvent,
+} from "../lib/prompts.ts"
 
 const answer = { role: "user", text: "I would check the logs." }
 const followUp = "What would you look for in the logs?"
+
+test("user speech delays a review through pauses and resumed speech", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const interview = createInterview(roles[0])
+  const queue = createAnswerQueue(
+    new AbortController().signal,
+    ({ id, followUp }) => interview.review(id, followUp)
+  )
+  const update = (status) =>
+    candidateSpeech({ type: "speech-update", role: "user", status })
+  queue.speech(update("started"))
+  interview.record(answer)
+  queue.speech("final")
+  queue.review({ id: "early", followUp })
+  t.mock.timers.tick(3000)
+  assert.equal(interview.turn.kind, "question")
+  queue.speech(update("stopped"))
+  t.mock.timers.tick(1200)
+  queue.speech(
+    candidateSpeech({
+      type: "transcript",
+      role: "user",
+      transcriptType: "partial",
+    })
+  )
+  t.mock.timers.tick(700)
+  assert.equal(interview.turn.number, 1)
+  assert.equal(interview.turn.kind, "question")
+  interview.record({ role: "user", text: "I’d look for timeouts." })
+  queue.speech("final")
+  queue.review({ id: "complete", followUp: "" })
+  t.mock.timers.tick(1499)
+  assert.equal(interview.turn.number, 1)
+  t.mock.timers.tick(1)
+  assert.equal(interview.turn.number, 2)
+  assert.equal(interview.transcript.length, 2)
+})
+
+test("reviews require final speech, cannot repeat, and stop with the call", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const controller = new AbortController()
+  const advanced = []
+  const queue = createAnswerQueue(controller.signal, ({ id }) =>
+    advanced.push(id)
+  )
+  const review = { id: "one", followUp: "" }
+  queue.review(review)
+  t.mock.timers.tick(3000)
+  assert.deepEqual(advanced, [])
+  queue.speech("final")
+  t.mock.timers.tick(1500)
+  queue.speech("final")
+  queue.review(review)
+  t.mock.timers.tick(1500)
+  assert.deepEqual(advanced, ["one"])
+  queue.speech("partial")
+  queue.review({ id: "two", followUp: "" })
+  controller.abort()
+  t.mock.timers.tick(3000)
+  assert.deepEqual(advanced, ["one"])
+})
 
 test("each role gets five distinct questions and a closing message", () => {
   for (const role of roles) {

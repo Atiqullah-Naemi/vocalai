@@ -4,11 +4,12 @@ This is a Next.js template with shadcn/ui.
 
 ## Voice interview
 
-Create a voice-only assistant in Vapi. Keep `transcript` and `tool-calls` enabled
-in Client Messages (both are enabled by default). Disable recording and set a
+Create a voice-only assistant in Vapi. Keep `speech-update`, `transcript`,
+`tool-calls`, and `status-update` enabled in Client Messages. Disable recording and set a
 call duration limit long enough for five answers and one optional follow-up.
 The page supplies the opening question and a GPT-4.1 mini model override with
-an asynchronous `reviewAnswer` tool. The browser handles the tool calls.
+an asynchronous `reviewAnswer` tool. The browser waits for a final transcript,
+a review, and 1.5 seconds of quiet before advancing. Speaking again resets the pause.
 The server uses a separate OpenAI key for feedback after the call ends.
 
 Set these server-only variables in `.env.local`:
@@ -31,8 +32,8 @@ After editing `prisma/schema.prisma`, run `pnpm exec prisma contract emit` and
 `pnpm exec prisma migration plan --name <name>` to review the next migration.
 
 Run `pnpm dev`, open `http://localhost:3000/interview`, choose a role, click
-**Start**, and allow microphone access. The interview ends automatically or
-when you click **Stop**. Only completed interviews are saved. Use HTTPS when
+**Start interview**, and allow microphone access. The interview ends automatically or
+when you click **End interview**. Only completed interviews are saved. Use HTTPS when
 testing outside localhost.
 The [public Vapi JWT](https://docs.vapi.ai/customization/jwt-authentication)
 expires after 60 seconds and is restricted to this origin and assistant.
@@ -46,8 +47,11 @@ and finalized speech in one transaction. Follow-ups stay with the original quest
 limit is 20,000 characters, including speaker labels. Longer transcripts are
 shortened to at most 4,000 characters per question before submission. The
 server rejects oversized submissions and validates GPT-4.1 mini's response.
-`POST /api/interviews/:id/feedback/retry` scores the saved transcript or reuses
-the existing report. If scoring fails, retry from the report page.
+The browser starts saving during the closing message and opens the report
+after the save succeeds and the call ends (with an eight-second fallback
+if the end event is missing). The report calls
+`POST /api/interviews/:id/feedback/retry` to score the saved transcript or reuse
+existing feedback. If scoring fails, retry from the report page.
 
 Open `/history` to see past interviews and `/interview/[id]/report` to read
 the saved transcript and scores. An HTTP-only cookie identifies the browser.

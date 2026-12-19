@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
+import { createAnswerQueue } from "@/lib/answer-queue"
 import { apiClient } from "@/lib/api-client"
 import {
   createInterview,
@@ -14,7 +15,11 @@ import {
   type TranscriptEntry,
   type Turn,
 } from "@/lib/interview"
-import { interviewAssistant, interviewEvent } from "@/lib/prompts"
+import {
+  candidateSpeech,
+  interviewAssistant,
+  interviewEvent,
+} from "@/lib/prompts"
 
 import { LiveTranscript } from "./live-transcript"
 import { RolePicker } from "./role-picker"
@@ -23,6 +28,7 @@ import { VoiceStage, type VoiceStatus } from "./voice-stage"
 type Session = {
   controller: AbortController
   client?: Vapi
+  closing?: boolean
 }
 
 function voiceFailure(error: unknown, connected: boolean): VoiceStatus {
@@ -42,8 +48,7 @@ function voiceFailure(error: unknown, connected: boolean): VoiceStatus {
 export function VoiceControls() {
   const router = useRouter()
   const current = useRef<Session | null>(null)
-  const feedbackRequest = useRef<AbortController | null>(null)
-  const [generating, setGenerating] = useState(false)
+  const saveRequest = useRef<AbortController | null>(null)
   const [retry, setRetry] = useState<CompletedInterview>()
   const [roleName, setRoleName] = useState("")
   const role = roles.find((option) => option.name === roleName)
@@ -51,6 +56,7 @@ export function VoiceControls() {
   const [transcript, setTranscript] = useState<TranscriptEntry[]>([])
   const [active, setActive] = useState(false)
   const [notice, setNotice] = useState<VoiceStatus>()
+  const saving = notice === "saving" || notice === "complete"
   const [speaking, setSpeaking] = useState(false)
   const [interrupted, setInterrupted] = useState(false)
 
@@ -63,6 +69,11 @@ export function VoiceControls() {
       )
         return
       session.controller.abort()
+      // A completed interview must not wait for the SDK to destroy its call.
+      if (session.closing) {
+        current.current = null
+        setActive(false)
+      }
       try {
         await session.client?.stop()
       } catch {
@@ -72,7 +83,6 @@ export function VoiceControls() {
         current.current = null
         setActive(false)
         setNotice(notice)
-        return true
       }
     },
     []
@@ -80,7 +90,7 @@ export function VoiceControls() {
 
   useEffect(() => {
     const disconnect = () => {
-      feedbackRequest.current?.abort()
+      saveRequest.current?.abort()
       void stop()
     }
     window.addEventListener("pagehide", disconnect)
@@ -91,43 +101,37 @@ export function VoiceControls() {
     }
   }, [stop])
 
-  async function finishInterview(input: CompletedInterview) {
-    if (feedbackRequest.current) return
+  async function finishInterview(
+    input: CompletedInterview,
+    closed?: Promise<void>
+  ) {
+    if (saveRequest.current) return
     const controller = new AbortController()
-    feedbackRequest.current = controller
-    setGenerating(true)
+    saveRequest.current = controller
     setRetry(undefined)
     setNotice("saving")
     const options = { fetch: { signal: controller.signal } }
-    let saved = false
     try {
-      const { data, error } = await apiClient.interviews.post(input, options)
+      const [{ data, error }] = await Promise.all([
+        apiClient.interviews.post(input, options),
+        closed,
+      ])
       if (controller.signal.aborted) return
       if (error) throw new Error("Save failed")
-      saved = true
-      setNotice("generating")
-      const result = await apiClient
-        .interviews({ id: data.id })
-        .feedback.retry.post(undefined, options)
-      if (controller.signal.aborted) return
-      setNotice(result.error ? "feedbackFailed" : "complete")
-      router.push(`/interview/${data.id}/report`)
+      setNotice("complete")
+      router.replace(`/interview/${data.id}/report?generate=1`)
     } catch {
+      await closed
       if (controller.signal.aborted) return
-      if (saved) {
-        router.push(`/interview/${input.id}/report`)
-        return
-      }
       setNotice("saveFailed")
       setRetry(input)
     } finally {
-      feedbackRequest.current = null
-      setGenerating(false)
+      saveRequest.current = null
     }
   }
 
   async function start() {
-    if (current.current || feedbackRequest.current || !role) return
+    if (current.current || saveRequest.current || !role) return
     const interview = createInterview(role)
     let startedAt = Date.now()
     const session: Session = { controller: new AbortController() }
@@ -156,6 +160,41 @@ export function VoiceControls() {
       const { token, assistantId } = data
       const client = new Vapi(token)
       session.client = client
+      const answers = createAnswerQueue(signal, ({ id, followUp }) => {
+        const next = interview.review(id, followUp)
+        if (!next) return
+        setTurn(next)
+        const input = interview.feedbackInput
+        if (input) {
+          // Persist as soon as all answers are final. Give the closing message
+          // time to play even when Vapi never delivers its terminal event.
+          session.closing = true
+          const closed = new Promise<void>((resolve) => {
+            const timeout = setTimeout(() => void stop(session), 8000)
+            signal.addEventListener(
+              "abort",
+              () => {
+                clearTimeout(timeout)
+                resolve()
+              },
+              { once: true }
+            )
+          })
+          void finishInterview(
+            { id: crypto.randomUUID(), startedAt, ...input },
+            closed
+          )
+        }
+        try {
+          client.say(
+            next.text,
+            next.kind === "closing",
+            next.kind !== "closing"
+          )
+        } catch {
+          void stop(session, "speechFailed")
+        }
+      })
       client.on("call-start", () => {
         startedAt = Date.now()
         connected = true
@@ -186,33 +225,39 @@ export function VoiceControls() {
       })
       client.on("message", (payload: unknown) => {
         if (signal.aborted) return
+        if (session.closing) {
+          if (
+            payload &&
+            typeof payload === "object" &&
+            "type" in payload &&
+            payload.type === "status-update" &&
+            "status" in payload &&
+            payload.status === "ended"
+          ) {
+            void stop(session)
+          }
+          return
+        }
+        const speech = candidateSpeech(payload)
+        if (speech) {
+          answers.speech(speech)
+          if (speech === "started") setSpeaking(false)
+          return
+        }
         const event = interviewEvent(payload)
         if (!event) return
         if (event.type === "transcript") {
           interview.record(event.entry)
           setTranscript(interview.transcript)
+          if (event.entry.role === "user") answers.speech("final")
           return
         }
-        const next = interview.review(event.id, event.followUp)
-        if (!next) return
-        setTurn(next)
-        try {
-          client.say(next.text, next.kind === "closing")
-        } catch {
-          void stop(session, "speechFailed")
-        }
+        answers.review(event)
       })
-      client.on("call-end", async () => {
-        if (signal.aborted) return
-        const input = interview.feedbackInput
-        const stopped = await stop(session, input ? "complete" : "lost")
-        if (stopped && input) {
-          await finishInterview({
-            id: crypto.randomUUID(),
-            startedAt,
-            ...input,
-          })
-        }
+      client.on("call-end", () => {
+        // Vapi already owns teardown when it emits call-end.
+        session.client = undefined
+        void stop(session, "lost")
       })
       client.on("error", (error: unknown) => {
         // The SDK keeps sending microphone audio if noise cancellation fails.
@@ -257,7 +302,7 @@ export function VoiceControls() {
       <RolePicker
         value={roleName}
         onChange={setRoleName}
-        disabled={active || generating}
+        disabled={active || saving}
       />
       <div className="mt-5 grid gap-5 lg:mt-6 lg:grid-cols-[1.65fr_1fr] lg:gap-6">
         <VoiceStage
@@ -286,7 +331,7 @@ export function VoiceControls() {
               variant={retry ? "outline" : "default"}
               className={`h-12 min-w-52 cursor-pointer gap-2 rounded-xl text-base ${retry ? "" : "bg-indigo-600 text-white shadow-md shadow-indigo-500/20 hover:bg-indigo-700 disabled:opacity-65"}`}
               type="button"
-              disabled={generating || !role}
+              disabled={saving || !role}
               onClick={start}
             >
               <Mic className="size-5" />

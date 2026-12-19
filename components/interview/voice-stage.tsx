@@ -37,22 +37,11 @@ const notices = {
     detail: "Only completed interviews are saved.",
   },
   saving: { badge: "Saving", title: "Saving interview…" },
-  generating: {
-    badge: "Saved",
-    title: "Generating feedback…",
-    detail: "Your interview has been saved.",
-  },
-  complete: { badge: "Saved", title: "Interview complete" },
+  complete: { badge: "Saved", title: "Opening your report…" },
   saveFailed: {
     badge: "Not saved",
     title: "Could not save your interview",
     detail: "Check your connection and allow cookies, then retry.",
-    error: CircleAlert,
-  },
-  feedbackFailed: {
-    badge: "Saved",
-    title: "Feedback unavailable",
-    detail: "Retry from your report.",
     error: CircleAlert,
   },
   micDenied: {
@@ -124,7 +113,7 @@ export function VoiceStage({
   const live =
     status === "speaking" || status === "listening" || status === "closing"
   const busy =
-    status === "connecting" || status === "saving" || status === "generating"
+    status === "connecting" || status === "saving" || status === "complete"
   const question = turn?.number ?? 0
 
   return (

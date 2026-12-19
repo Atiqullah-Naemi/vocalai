@@ -8,10 +8,13 @@ import { sessionHash } from "@/lib/session"
 
 export default async function ReportPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>
+  searchParams: Promise<{ generate?: string }>
 }) {
   const { id } = await params
+  const { generate } = await searchParams
   const hash = await sessionHash()
   if (!hash) notFound()
   const interview = await getInterview(hash, id)
@@ -29,7 +32,7 @@ export default async function ReportPage({
       {interview.feedback ? (
         <InterviewReport feedback={interview.feedback} />
       ) : (
-        <RetryFeedback id={id} />
+        <RetryFeedback id={id} autoStart={generate === "1"} />
       )}
       <details>
         <summary className="cursor-pointer font-semibold">Transcript</summary>

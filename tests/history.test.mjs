@@ -79,6 +79,10 @@ test(
     assert.equal(rows.length, 12)
     assert.match(await page("/history", cookie), /Awaiting feedback/)
     assert.match(await page(report, cookie), /Retry feedback/)
+    assert.match(
+      await page(`${report}?generate=1`, cookie),
+      /Generating feedback…/
+    )
     assert.equal((await post("", other, interview)).status, 409)
     assert.equal((await post(retry, other)).status, 404)
     assert.ok(!(await page("/history", other)).includes(id))
