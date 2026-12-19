@@ -8,8 +8,10 @@ Create a voice-only assistant in Vapi. Keep `speech-update`, `transcript`,
 `tool-calls`, and `status-update` enabled in Client Messages. Disable recording and set a
 call duration limit long enough for five answers and one optional follow-up.
 The page supplies the opening question and a GPT-4.1 mini model override with
-an asynchronous `reviewAnswer` tool. The browser waits for a final transcript,
-a review, and 1.5 seconds of quiet before advancing. Speaking again resets the pause.
+an asynchronous `reviewAnswer` tool. Only the app asks questions. The browser
+mutes assistant playback while the candidate answers and waits for a final
+transcript, a review, and three seconds of quiet before advancing. Resuming
+speech cancels the pending review and restarts the wait.
 The server uses a separate OpenAI key for feedback after the call ends.
 
 Set these server-only variables in `.env.local`:

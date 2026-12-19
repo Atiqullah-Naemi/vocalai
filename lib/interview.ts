@@ -72,6 +72,13 @@ export function formatTranscript(groups: TranscriptEntry[][]) {
   return groups.map((entries) => entries.map(transcriptLine).join(""))
 }
 
+function questionWords(text: string) {
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+}
+
 export function createInterview(role: Role) {
   let turn: Turn = {
     kind: "question",
@@ -134,7 +141,14 @@ export function createInterview(role: Role) {
       if (!hasAnswer || reviews.has(id) || turn.kind === "closing") return
       reviews.add(id)
       hasAnswer = false
-      if (followUp && !turn.followUpUsed) {
+      const followUpWords = questionWords(followUp)
+      if (
+        followUpWords &&
+        !turn.followUpUsed &&
+        !role.questions.some((question) =>
+          followUpWords.includes(questionWords(question))
+        )
+      ) {
         turn = {
           ...turn,
           kind: "follow-up",

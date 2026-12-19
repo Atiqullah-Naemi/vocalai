@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { createAnswerQueue } from "../lib/answer-queue.ts"
+import { answerPauseMs, createAnswerQueue } from "../lib/answer-queue.ts"
 import { createInterview, roles } from "../lib/interview.ts"
 import {
   candidateSpeech,
@@ -21,11 +21,12 @@ test("user speech delays a review through pauses and resumed speech", (t) => {
   )
   const update = (status) =>
     candidateSpeech({ type: "speech-update", role: "user", status })
+  queue.questionStarted()
   queue.speech(update("started"))
   interview.record(answer)
   queue.speech("final")
   queue.review({ id: "early", followUp })
-  t.mock.timers.tick(3000)
+  t.mock.timers.tick(answerPauseMs * 2)
   assert.equal(interview.turn.kind, "question")
   queue.speech(update("stopped"))
   t.mock.timers.tick(1200)
@@ -34,15 +35,16 @@ test("user speech delays a review through pauses and resumed speech", (t) => {
       type: "transcript",
       role: "user",
       transcriptType: "partial",
+      transcript: "I'd look",
     })
   )
-  t.mock.timers.tick(700)
+  t.mock.timers.tick(answerPauseMs * 2)
   assert.equal(interview.turn.number, 1)
   assert.equal(interview.turn.kind, "question")
   interview.record({ role: "user", text: "I’d look for timeouts." })
   queue.speech("final")
   queue.review({ id: "complete", followUp: "" })
-  t.mock.timers.tick(1499)
+  t.mock.timers.tick(answerPauseMs - 1)
   assert.equal(interview.turn.number, 1)
   t.mock.timers.tick(1)
   assert.equal(interview.turn.number, 2)
@@ -57,20 +59,127 @@ test("reviews require final speech, cannot repeat, and stop with the call", (t) 
     advanced.push(id)
   )
   const review = { id: "one", followUp: "" }
+  queue.questionStarted()
+  queue.speech("partial")
   queue.review(review)
-  t.mock.timers.tick(3000)
+  t.mock.timers.tick(answerPauseMs)
   assert.deepEqual(advanced, [])
   queue.speech("final")
-  t.mock.timers.tick(1500)
+  t.mock.timers.tick(answerPauseMs)
+  queue.questionStarted()
   queue.speech("final")
   queue.review(review)
-  t.mock.timers.tick(1500)
+  t.mock.timers.tick(answerPauseMs)
   assert.deepEqual(advanced, ["one"])
   queue.speech("partial")
+  queue.speech("final")
   queue.review({ id: "two", followUp: "" })
   controller.abort()
-  t.mock.timers.tick(3000)
+  t.mock.timers.tick(answerPauseMs)
   assert.deepEqual(advanced, ["one"])
+})
+
+test("resuming cancels an earlier review even after another long pause", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const advanced = []
+  const queue = createAnswerQueue(new AbortController().signal, (review) =>
+    advanced.push(review.id)
+  )
+  queue.questionStarted()
+  queue.speech("final")
+  queue.review({ id: "fragment", followUp })
+  t.mock.timers.tick(answerPauseMs - 50)
+  queue.speech("started")
+  queue.speech("stopped")
+  t.mock.timers.tick(answerPauseMs * 2)
+  assert.deepEqual(advanced, [])
+  queue.speech("final")
+  t.mock.timers.tick(answerPauseMs)
+  assert.deepEqual(advanced, [])
+  queue.review({ id: "combined", followUp: "" })
+  assert.deepEqual(advanced, ["combined"])
+})
+
+test("local microphone activity delays playback while speech events are in flight", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const advanced = []
+  const queue = createAnswerQueue(new AbortController().signal, (review) =>
+    advanced.push(review.id)
+  )
+  queue.questionStarted()
+  queue.speech("final")
+  queue.review({ id: "one", followUp: "" })
+  for (let i = 0; i < 4; i++) {
+    t.mock.timers.tick(answerPauseMs - 100)
+    queue.microphone(0.1)
+  }
+  queue.microphone(0)
+  t.mock.timers.tick(answerPauseMs - 1)
+  assert.deepEqual(advanced, [])
+  t.mock.timers.tick(1)
+  assert.deepEqual(advanced, ["one"])
+})
+
+test("a muted assistant response must finish before playback resumes", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const advanced = []
+  const queue = createAnswerQueue(new AbortController().signal, (review) =>
+    advanced.push(review.id)
+  )
+  queue.questionStarted()
+  queue.speech("final")
+  queue.playback(true)
+  queue.review({ id: "one", followUp: "" })
+  t.mock.timers.tick(answerPauseMs * 2)
+  assert.deepEqual(advanced, [])
+  queue.playback(false)
+  queue.playback(false)
+  assert.deepEqual(advanced, ["one"])
+})
+
+test("each question needs fresh playback and a fresh answer before advancing", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const role = roles[0]
+  const interview = createInterview(role)
+  const spoken = [interview.turn.text]
+  const queue = createAnswerQueue(
+    new AbortController().signal,
+    ({ id, followUp }) => {
+      spoken.push(interview.review(id, followUp).text)
+    }
+  )
+  for (const [index, question] of role.questions.entries()) {
+    assert.ok(spoken[index].includes(question))
+    assert.equal(queue.speech("final"), false)
+    queue.review({ id: `late-${index}`, followUp })
+    queue.questionStarted()
+    queue.review({ id: `unprompted-${index}`, followUp })
+    t.mock.timers.tick(answerPauseMs * 5)
+    assert.equal(spoken.length, index + 1)
+    queue.speech("started")
+    interview.record(answer)
+    queue.speech("final")
+    queue.speech("stopped")
+    t.mock.timers.tick(answerPauseMs)
+    assert.equal(spoken.length, index + 1)
+    queue.review({ id: `answer-${index}`, followUp: "" })
+    queue.review({ id: `duplicate-${index}`, followUp })
+    assert.equal(spoken.length, index + 2)
+  }
+  assert.equal(interview.turn.kind, "closing")
+  assert.equal(new Set(spoken).size, 6)
+})
+
+test("a follow-up cannot repeat the current question or preempt a later one", () => {
+  const role = roles[0]
+  for (const question of role.questions) {
+    const interview = createInterview(role)
+    interview.record(answer)
+    const next = interview.review("one", `Again, ${question.toUpperCase()}`)
+    assert.equal(next.kind, "question")
+    assert.equal(next.number, 2)
+    assert.equal(next.followUpUsed, false)
+  }
 })
 
 test("each role gets five distinct questions and a closing message", () => {
@@ -78,6 +187,16 @@ test("each role gets five distinct questions and a closing message", () => {
     const interview = createInterview(role)
     const assistant = interviewAssistant(role, interview.turn.text)
     assert.ok(assistant.firstMessage.includes(role.name))
+    assert.equal(
+      assistant.startSpeakingPlan.customEndpointingRules[0].timeoutSeconds,
+      answerPauseMs / 1000
+    )
+    assert.equal(assistant.firstMessageInterruptionsEnabled, true)
+    assert.deepEqual(assistant.hooks, [])
+    assert.deepEqual(assistant.model.tools[0].messages, [])
+    for (const question of role.questions) {
+      assert.ok(!assistant.model.messages[0].content.includes(question))
+    }
     assert.equal(new Set(role.questions).size, 5)
     for (const [index, question] of role.questions.entries()) {
       assert.equal(interview.turn.number, index + 1)
@@ -126,6 +245,10 @@ test("transcript fragments and repeated tool calls cannot skip questions", () =>
 })
 
 test("only final, non-empty speech and valid review tools are accepted", () => {
+  const start = { type: "speech-update", role: "assistant", status: "started" }
+  assert.equal(candidateSpeech(start), undefined)
+  assert.equal(interviewEvent(start).type, "assistant-started")
+  assert.equal(interviewEvent({ ...start, role: "user" }), undefined)
   const speech = { type: "transcript", role: "user", transcript: answer.text }
   assert.equal(
     interviewEvent({ ...speech, transcriptType: "partial" }),

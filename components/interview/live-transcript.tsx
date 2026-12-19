@@ -1,9 +1,11 @@
 "use client"
 
-import { AudioLines, MessageSquareText, UserRound } from "lucide-react"
+import { MessageSquareText } from "lucide-react"
 import { useEffect, useRef } from "react"
 
 import type { TranscriptEntry } from "@/lib/interview"
+
+import { TranscriptMessage } from "./transcript-message"
 
 export function LiveTranscript({
   entries,
@@ -86,30 +88,9 @@ export function LiveTranscript({
             follow.current = scrollHeight - scrollTop - clientHeight < 40
           }}
         >
-          {entries.map((entry, index) => {
-            const candidate = entry.role === "user"
-            return (
-              <div key={index} className="flex gap-3">
-                {candidate ? (
-                  <UserRound
-                    aria-hidden="true"
-                    className="size-8 shrink-0 rounded-full bg-slate-100 p-2 text-slate-600 dark:bg-white/10 dark:text-slate-200"
-                  />
-                ) : (
-                  <AudioLines
-                    aria-hidden="true"
-                    className="size-8 shrink-0 rounded-full bg-indigo-100 p-2 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300"
-                  />
-                )}
-                <p className="pt-1 text-sm leading-6 wrap-anywhere text-slate-600 dark:text-slate-300">
-                  <strong className="mb-1 block font-semibold text-slate-900 dark:text-white">
-                    {candidate ? "You" : "Interviewer"}
-                  </strong>
-                  {entry.text}
-                </p>
-              </div>
-            )
-          })}
+          {entries.map((entry, index) => (
+            <TranscriptMessage key={index} {...entry} />
+          ))}
         </div>
       </div>
     </section>

@@ -186,11 +186,9 @@ export function VoiceControls() {
           )
         }
         try {
-          client.say(
-            next.text,
-            next.kind === "closing",
-            next.kind !== "closing"
-          )
+          // Only the app can open playback for a new question or the goodbye.
+          client.setVolume(1)
+          client.say(next.text, next.kind === "closing", true, true)
         } catch {
           void stop(session, "speechFailed")
         }
@@ -201,11 +199,18 @@ export function VoiceControls() {
         if (!signal.aborted) setTurn(interview.turn)
       })
       client.on("speech-start", () => {
-        if (!signal.aborted) setSpeaking(true)
+        if (signal.aborted) return
+        answers.playback(true)
+        if (answers.answering) return
+        answers.questionStarted()
+        setSpeaking(true)
       })
       client.on("speech-end", () => {
-        if (!signal.aborted) setSpeaking(false)
+        if (signal.aborted) return
+        setSpeaking(false)
+        answers.playback(false)
       })
+      client.on("local-volume-level", answers.microphone)
       client.on("network-connection", (event: unknown) => {
         if (
           signal.aborted ||
@@ -225,6 +230,17 @@ export function VoiceControls() {
       })
       client.on("message", (payload: unknown) => {
         if (signal.aborted) return
+        const speech = candidateSpeech(payload)
+        if (speech) {
+          if (!answers.speech(speech)) return
+          if (speech !== "stopped") {
+            // Silence playback, never the microphone. Keep unsolicited model
+            // responses inaudible even during a pause in the same answer.
+            client.setVolume(0)
+            setSpeaking(false)
+          }
+          return
+        }
         if (session.closing) {
           if (
             payload &&
@@ -238,18 +254,21 @@ export function VoiceControls() {
           }
           return
         }
-        const speech = candidateSpeech(payload)
-        if (speech) {
-          answers.speech(speech)
-          if (speech === "started") setSpeaking(false)
-          return
-        }
         const event = interviewEvent(payload)
         if (!event) return
+        if (event.type === "assistant-started") {
+          // Quiet voices may not trip the SDK's remote volume detector.
+          answers.questionStarted()
+          return
+        }
         if (event.type === "transcript") {
+          if (event.entry.role === "user") {
+            if (!answers.speech("final")) return
+            client.setVolume(0)
+            setSpeaking(false)
+          } else if (answers.answering) return
           interview.record(event.entry)
           setTranscript(interview.transcript)
-          if (event.entry.role === "user") answers.speech("final")
           return
         }
         answers.review(event)

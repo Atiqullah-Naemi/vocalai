@@ -65,7 +65,7 @@ export const pageSize = 20
 export async function interviewHistory(sessionHash: string, page: number) {
   return db.orm.public.Interview.where({ sessionHash })
     .where((row) => row.completedAt.isNotNull())
-    .select("id", "completedAt")
+    .select("id", "startedAt", "completedAt")
     .include("role", (r) => r.select("name"))
     .include("feedback", (f) => f.select("overallScore"))
     .orderBy([(row) => row.completedAt.desc(), (row) => row.id.desc()])
@@ -79,7 +79,7 @@ export async function getInterview(sessionHash: string, id: string) {
   if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) return
   const row = await db.orm.public.Interview.where({ id, sessionHash })
     .where((i) => i.completedAt.isNotNull())
-    .select("truncated")
+    .select("truncated", "startedAt", "completedAt")
     .include("role", (r) => r.select("name"))
     .include("feedback", (f) =>
       f.select("overallScore", "questions", "improvements")
@@ -109,6 +109,8 @@ export async function getInterview(sessionHash: string, id: string) {
   )
   return {
     role: { name: row.role.name, questions },
+    startedAt: row.startedAt,
+    completedAt: row.completedAt,
     messages,
     truncated: row.truncated,
     feedback: row.feedback ? parseFeedback(row.feedback, questions) : undefined,
