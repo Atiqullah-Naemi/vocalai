@@ -12,6 +12,44 @@ import {
 const answer = { role: "user", text: "I would check the logs." }
 const followUp = "What would you look for in the logs?"
 
+test("ending during the final pause saves all five answers exactly once", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const interview = createInterview(roles[0])
+  const controller = new AbortController()
+  const queue = createAnswerQueue(controller.signal, ({ id, followUp }) =>
+    interview.review(id, followUp)
+  )
+  for (let i = 1; i <= 5; i++) {
+    queue.questionStarted()
+    queue.speech("final")
+    interview.record(answer)
+    queue.review({ id: String(i), followUp: "" })
+    if (i < 5) t.mock.timers.tick(answerPauseMs)
+  }
+  assert.equal(interview.feedbackInput, undefined)
+  const input = interview.endCall()
+  controller.abort()
+  t.mock.timers.tick(answerPauseMs)
+  assert.deepEqual(input.messages, roles[0].questions.map(() => [answer]))
+  assert.equal(interview.endCall(), undefined)
+  assert.equal(interview.review("late", ""), undefined)
+})
+
+test("ending requires an answer to the last question or its follow-up", () => {
+  const interview = createInterview(roles[0])
+  for (let i = 1; i < 5; i++) {
+    interview.record(answer)
+    assert.equal(interview.endCall(), undefined)
+    interview.review(String(i), "")
+  }
+  assert.equal(interview.endCall(), undefined)
+  interview.record(answer)
+  interview.review("5", followUp)
+  assert.equal(interview.endCall(), undefined)
+  interview.record(answer)
+  assert.deepEqual(interview.endCall().messages[4], [answer, answer])
+})
+
 test("user speech delays a review through pauses and resumed speech", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] })
   const interview = createInterview(roles[0])

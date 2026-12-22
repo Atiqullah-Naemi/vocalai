@@ -29,6 +29,7 @@ type Session = {
   controller: AbortController
   client?: Vapi
   closing?: boolean
+  onEnd?: () => void
 }
 
 type InterviewSave = CompletedInterview & { callProof: string }
@@ -50,7 +51,7 @@ function voiceFailure(error: unknown, connected: boolean): VoiceStatus {
 export function VoiceControls() {
   const router = useRouter()
   const current = useRef<Session | null>(null)
-  const saveRequest = useRef<AbortController | null>(null)
+  const saveRequest = useRef<InterviewSave | null>(null)
   const [retry, setRetry] = useState<InterviewSave>()
   const [roleName, setRoleName] = useState("")
   const role = roles.find((option) => option.name === roleName)
@@ -70,6 +71,7 @@ export function VoiceControls() {
         session.controller.signal.aborted
       )
         return
+      if (!session.closing) session.onEnd?.()
       session.controller.abort()
       // A completed interview must not wait for the SDK to destroy its call.
       if (session.closing) {
@@ -92,8 +94,9 @@ export function VoiceControls() {
 
   useEffect(() => {
     const disconnect = () => {
-      saveRequest.current?.abort()
       void stop()
+      // Leave the POST running, but don't navigate away from the new page.
+      saveRequest.current = null
     }
     window.addEventListener("pagehide", disconnect)
     return () => {
@@ -105,17 +108,16 @@ export function VoiceControls() {
 
   async function finishInterview(input: InterviewSave, closed?: Promise<void>) {
     if (saveRequest.current) return
-    const controller = new AbortController()
-    saveRequest.current = controller
+    saveRequest.current = input
     setRetry(undefined)
     setNotice("saving")
-    const options = { fetch: { signal: controller.signal } }
+    const options = { fetch: { keepalive: true } }
     try {
       const [{ data, error }] = await Promise.all([
         apiClient.interviews.post(input, options),
         closed,
       ])
-      if (controller.signal.aborted) return
+      if (saveRequest.current !== input) return
       if (error && [401, 403, 409].includes(error.status)) {
         setNotice("signIn")
         setRetry(input)
@@ -126,11 +128,11 @@ export function VoiceControls() {
       router.replace(`/interview/${data.id}/report?generate=1`)
     } catch {
       await closed
-      if (controller.signal.aborted) return
+      if (saveRequest.current !== input) return
       setNotice("saveFailed")
       setRetry(input)
     } finally {
-      saveRequest.current = null
+      if (saveRequest.current === input) saveRequest.current = null
     }
   }
 
@@ -165,6 +167,12 @@ export function VoiceControls() {
       const { token, assistantId, interviewId, callProof } = data
       const client = new Vapi(token)
       session.client = client
+      session.onEnd = () => {
+        const input = interview.endCall()
+        if (!input) return
+        session.closing = true
+        void finishInterview({ id: interviewId, callProof, startedAt, ...input })
+      }
       const answers = createAnswerQueue(signal, ({ id, followUp }) => {
         const next = interview.review(id, followUp)
         if (!next) return

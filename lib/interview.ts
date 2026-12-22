@@ -108,17 +108,36 @@ export function createInterview(role: Role) {
     }
   }
 
+  function feedbackInput() {
+    return { role: role.name, messages: transcript, truncated }
+  }
+
+  function close() {
+    turn = {
+      ...turn,
+      kind: "closing",
+      text: "Thank you for your time. That concludes our interview.",
+    }
+  }
+
   return {
     get turn() {
       return turn
     },
+    endCall() {
+      // The call can end before the last review or its quiet timer fires.
+      if (
+        turn.kind === "closing" ||
+        turn.number !== role.questions.length ||
+        !hasAnswer
+      )
+        return
+      close()
+      return feedbackInput()
+    },
     get feedbackInput() {
       if (turn.kind !== "closing") return
-      return {
-        role: role.name,
-        messages: transcript,
-        truncated,
-      }
+      return feedbackInput()
     },
     get transcript() {
       return transcript.flat()
@@ -156,11 +175,7 @@ export function createInterview(role: Role) {
           followUpUsed: true,
         }
       } else if (turn.number === role.questions.length) {
-        turn = {
-          ...turn,
-          kind: "closing",
-          text: "Thank you for your time. That concludes our interview.",
-        }
+        close()
       } else {
         turn = {
           ...turn,
