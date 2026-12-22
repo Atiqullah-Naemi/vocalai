@@ -87,6 +87,7 @@ export function createInterview(role: Role) {
     followUpUsed: false,
   }
   let hasAnswer = false
+  let partial = ""
   const reviews = new Set<string>()
   const transcript: TranscriptEntry[][] = role.questions.map(() => [])
   const budget = Math.floor(transcriptLimit / transcript.length)
@@ -120,18 +121,42 @@ export function createInterview(role: Role) {
     }
   }
 
+  function record(entry: TranscriptEntry) {
+    if (turn.kind === "closing") return
+    if (entry.role === "user") {
+      hasAnswer = true
+      partial = ""
+    }
+    const entries = transcript[turn.number - 1]
+    entries.push(entry)
+    length += transcriptLine(entry).length
+    if (truncated) shorten(entries)
+    else if (length > transcriptLimit) {
+      truncated = true
+      transcript.forEach(shorten)
+    }
+  }
+
   return {
     get turn() {
       return turn
     },
-    endCall() {
-      // The call can end before the last review or its quiet timer fires.
-      if (
-        turn.kind === "closing" ||
-        turn.number !== role.questions.length ||
-        !hasAnswer
+    recordPartial(text: string) {
+      if (turn.kind !== "closing") partial = text.trim()
+    },
+    get awaitingFinal() {
+      return (
+        turn.kind !== "closing" &&
+        turn.number === role.questions.length &&
+        (!hasAnswer || Boolean(partial))
       )
+    },
+    endCall(manual = false) {
+      if (turn.kind === "closing" || turn.number !== role.questions.length)
         return
+      // Only use interim speech when the call ends before its final transcript.
+      if (partial) record({ role: "user", text: partial })
+      if (!hasAnswer && !(manual && turn.kind === "follow-up")) return
       close()
       return feedbackInput()
     },
@@ -144,22 +169,12 @@ export function createInterview(role: Role) {
     },
     // One spoken answer can produce several final transcript fragments.
     // Only a model review of a new answer can advance the interview.
-    record(entry: TranscriptEntry) {
-      if (turn.kind === "closing") return
-      if (entry.role === "user") hasAnswer = true
-      const entries = transcript[turn.number - 1]
-      entries.push(entry)
-      length += transcriptLine(entry).length
-      if (truncated) shorten(entries)
-      else if (length > transcriptLimit) {
-        truncated = true
-        transcript.forEach(shorten)
-      }
-    },
+    record,
     review(id: string, followUp: string): Turn | undefined {
       if (!hasAnswer || reviews.has(id) || turn.kind === "closing") return
       reviews.add(id)
       hasAnswer = false
+      partial = ""
       const followUpWords = questionWords(followUp)
       if (
         followUpWords &&

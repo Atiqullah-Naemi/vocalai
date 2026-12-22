@@ -29,6 +29,8 @@ type Session = {
   controller: AbortController
   client?: Vapi
   closing?: boolean
+  ending?: boolean
+  end?: () => void
   onEnd?: () => void
 }
 
@@ -58,6 +60,7 @@ export function VoiceControls() {
   const [turn, setTurn] = useState<Turn>()
   const [transcript, setTranscript] = useState<TranscriptEntry[]>([])
   const [active, setActive] = useState(false)
+  const [ending, setEnding] = useState(false)
   const [notice, setNotice] = useState<VoiceStatus>()
   const saving = notice === "saving" || notice === "complete"
   const [speaking, setSpeaking] = useState(false)
@@ -145,6 +148,7 @@ export function VoiceControls() {
     current.current = session
     setRetry(undefined)
     setActive(true)
+    setEnding(false)
     setTurn(undefined)
     setTranscript([])
     setSpeaking(false)
@@ -168,12 +172,28 @@ export function VoiceControls() {
       const client = new Vapi(token)
       session.client = client
       session.onEnd = () => {
-        const input = interview.endCall()
+        const input = interview.endCall(session.ending)
         if (!input) return
         session.closing = true
         void finishInterview({ id: interviewId, callProof, startedAt, ...input })
       }
+      session.end = () => {
+        if (session.ending || signal.aborted) return
+        session.ending = true
+        if (!connected || !interview.awaitingFinal) {
+          void stop(session)
+          return
+        }
+        // Keep the SDK connected briefly to receive speech already in flight.
+        setEnding(true)
+        const timeout = setTimeout(() => void stop(session), 2000)
+        signal.addEventListener("abort", () => clearTimeout(timeout), {
+          once: true,
+        })
+        client.setMuted(true)
+      }
       const answers = createAnswerQueue(signal, ({ id, followUp }) => {
+        if (session.ending) return
         const next = interview.review(id, followUp)
         if (!next) return
         setTurn(next)
@@ -246,6 +266,15 @@ export function VoiceControls() {
         const speech = candidateSpeech(payload)
         if (speech) {
           if (!answers.speech(speech)) return
+          if (
+            speech === "partial" &&
+            payload &&
+            typeof payload === "object" &&
+            "transcript" in payload &&
+            typeof payload.transcript === "string"
+          ) {
+            interview.recordPartial(payload.transcript)
+          }
           if (speech !== "stopped") {
             // Silence playback, never the microphone. Keep unsolicited model
             // responses inaudible even during a pause in the same answer.
@@ -282,6 +311,7 @@ export function VoiceControls() {
           } else if (answers.answering) return
           interview.record(event.entry)
           setTranscript(interview.transcript)
+          if (session.ending && event.entry.role === "user") void stop(session)
           return
         }
         answers.review(event)
@@ -317,6 +347,7 @@ export function VoiceControls() {
 
   function voiceStatus(): VoiceStatus {
     if (!active) return notice ?? (role ? "ready" : "idle")
+    if (ending) return "closing"
     if (interrupted) return "interrupted"
     if (!turn) return "connecting"
     if (turn.kind === "closing") return "closing"
@@ -363,7 +394,11 @@ export function VoiceControls() {
           {active ? (
             <Button
               className="h-12 min-w-52 cursor-pointer gap-2 rounded-xl bg-rose-600 text-base text-white hover:bg-rose-700"
-              onClick={() => void stop()}
+              disabled={ending}
+              onClick={() => {
+                if (turn && current.current?.end) current.current.end()
+                else void stop()
+              }}
             >
               <PhoneOff className="size-5" />{" "}
               {turn ? "End interview" : "Cancel"}

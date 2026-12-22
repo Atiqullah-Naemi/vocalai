@@ -12,6 +12,42 @@ import {
 const answer = { role: "user", text: "I would check the logs." }
 const followUp = "What would you look for in the logs?"
 
+function atLastQuestion() {
+  const interview = createInterview(roles[0])
+  for (let i = 1; i < 5; i++) {
+    interview.record(answer)
+    interview.review(String(i), "")
+  }
+  return interview
+}
+
+test("manual end uses the latest interim answer if the final never arrives", () => {
+  const interview = atLastQuestion()
+  interview.recordPartial("I would")
+  interview.recordPartial(answer.text)
+  assert.equal(interview.awaitingFinal, true)
+  const input = interview.endCall(true)
+  assert.deepEqual(input.messages[4], [answer])
+  assert.equal(interview.endCall(), undefined)
+})
+
+test("a final transcript arriving after the click replaces interim speech", () => {
+  const interview = atLastQuestion()
+  interview.recordPartial("I would")
+  assert.equal(interview.awaitingFinal, true)
+  interview.record(answer)
+  assert.equal(interview.awaitingFinal, false)
+  assert.deepEqual(interview.endCall(true).messages[4], [answer])
+})
+
+test("manual end keeps the fifth answer during an optional follow-up", () => {
+  const interview = atLastQuestion()
+  assert.equal(interview.endCall(true), undefined)
+  interview.record(answer)
+  interview.review("5", followUp)
+  assert.deepEqual(interview.endCall(true).messages[4], [answer])
+})
+
 test("ending during the final pause saves all five answers exactly once", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] })
   const interview = createInterview(roles[0])
